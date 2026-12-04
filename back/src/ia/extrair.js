@@ -1,9 +1,8 @@
-import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { config } from "../config.js";
 import { textoDoArquivo } from "../lib/formatos.js";
 import { hojeISO } from "../servicos/texto.js";
-import { CACHE, FALLBACK, clienteIa, registrarUso, verificarResposta } from "./cliente.js";
 import { esquemaCategoria, esquemaExtracao } from "./esquemas.js";
+import { gerarJson } from "./gemini.js";
 import { respostaMock } from "./mocks/index.js";
 
 const INSTRUCOES = `Você é o leitor de documentos financeiros do Bolso, um app brasileiro de controle de gastos.
@@ -30,63 +29,37 @@ const ROTULOS = {
   TEXTO: "texto digitado pelo usuário",
 };
 
-function blocoConteudo(documento) {
-  if (documento.tipo === "TEXTO") return { type: "text", text: `<texto>${documento.texto}</texto>` };
+export function parteConteudo(documento) {
+  if (documento.tipo === "TEXTO") return { text: `<texto>${documento.texto}</texto>` };
 
-  const base64 = Buffer.from(documento.conteudo).toString("base64");
-  if (documento.mimeType === "application/pdf") {
-    return { type: "document", source: { type: "base64", media_type: "application/pdf", data: base64 } };
-  }
-  if (documento.mimeType.startsWith("image/")) {
-    return { type: "image", source: { type: "base64", media_type: documento.mimeType, data: base64 } };
+  // PDF e imagem vão como arquivo; o Gemini lê os dois
+  if (documento.mimeType === "application/pdf" || documento.mimeType.startsWith("image/")) {
+    return { inlineData: { mimeType: documento.mimeType, data: Buffer.from(documento.conteudo).toString("base64") } };
   }
   // CSV, OFX e outros arquivos de texto exportados pelo banco
-  return { type: "text", text: `<arquivo>${textoDoArquivo(documento.conteudo)}</arquivo>` };
+  return { text: `<arquivo>${textoDoArquivo(documento.conteudo)}</arquivo>` };
 }
 
 // Lê um documento e devolve { transacoes, observacao } já validado pelo schema
 export async function extrairTransacoes(documento, nomesCategorias, produtosConhecidos = []) {
   if (config.ia.mock) return respostaMock(documento.tipo, documento.texto ?? "");
 
-  const modelo = documento.tipo === "TEXTO" ? config.ia.modeloRapido : config.ia.modeloDocumentos;
-  const stream = clienteIa().beta.messages.stream({
-    model: modelo,
-    max_tokens: 64000,
-    ...FALLBACK,
-    // O que se repete entre documentos (instruções e produtos já vistos) vem antes e fica no cache;
+  const texto = documento.tipo === "TEXTO";
+  return gerarJson(documento.usuarioId, `extrair:${documento.tipo}`, {
+    modelo: texto ? config.ia.modeloRapido : config.ia.modeloDocumentos,
+    // O que se repete entre documentos (instruções e produtos já vistos) vem antes e cai no cache;
     // o documento, que muda sempre, vem depois. Ajuda quando vários cupons ou faturas são enviados em seguida.
-    system: [
-      { type: "text", text: INSTRUCOES, ...CACHE },
-      ...(produtosConhecidos.length
-        ? [
-            {
-              type: "text",
-              text: `Produtos que este usuário já comprou. Se um item do cupom for um deles, use exatamente o mesmo nome_canonico:\n${produtosConhecidos.join("\n")}`,
-              ...CACHE,
-            },
-          ]
-        : []),
+    instrucoes: produtosConhecidos.length
+      ? `${INSTRUCOES}\n\nProdutos que este usuário já comprou. Se um item do cupom for um deles, use exatamente o mesmo nome_canonico:\n${produtosConhecidos.join("\n")}`
+      : INSTRUCOES,
+    partes: [
+      parteConteudo(documento),
+      { text: `Tipo informado pelo usuário: ${ROTULOS[documento.tipo]}. Data de hoje: ${hojeISO()}.` },
     ],
-    output_config: {
-      effort: documento.tipo === "TEXTO" ? "low" : "medium",
-      format: betaZodOutputFormat(esquemaExtracao(nomesCategorias)),
-    },
-    messages: [
-      {
-        role: "user",
-        content: [
-          blocoConteudo(documento),
-          {
-            type: "text",
-            text: `Tipo informado pelo usuário: ${ROTULOS[documento.tipo]}. Data de hoje: ${hojeISO()}.`,
-          },
-        ],
-      },
-    ],
+    esquema: esquemaExtracao(nomesCategorias),
+    pensamento: texto ? "MINIMAL" : "LOW",
+    maxTokens: 64000,
   });
-  const resposta = await stream.finalMessage();
-  await registrarUso(documento.usuarioId, `extrair:${documento.tipo}`, resposta);
-  return verificarResposta(resposta);
 }
 
 const PALAVRAS_DE_ASSINATURA = /netflix|spotify|disney|prime video|hbo|max|deezer|youtube premium|academia|smart ?fit|aluguel|condom[ií]nio|mensalidade|assinatura/i;
@@ -100,19 +73,16 @@ export async function sugerirCategoria(usuarioId, descricao, nomesCategorias) {
     return { categoria: repete && nomesCategorias.includes("Assinaturas") ? "Assinaturas" : padrao, repete };
   }
 
-  const resposta = await clienteIa().beta.messages.parse({
-    model: config.ia.modeloRapido,
-    max_tokens: 2000,
-    ...FALLBACK,
-    output_config: { effort: "low", format: betaZodOutputFormat(esquemaCategoria(nomesCategorias)) },
-    messages: [
+  const { categoria, repete_todo_mes } = await gerarJson(usuarioId, "categorizar", {
+    modelo: config.ia.modeloRapido,
+    partes: [
       {
-        role: "user",
-        content: `Em qual categoria de um app brasileiro de controle de gastos entra este lançamento, e ele se repete todo mês? "${descricao}"`,
+        text: `Em qual categoria de um app brasileiro de controle de gastos entra este lançamento, e ele se repete todo mês? "${descricao}"`,
       },
     ],
+    esquema: esquemaCategoria(nomesCategorias),
+    pensamento: "MINIMAL",
+    maxTokens: 2000,
   });
-  await registrarUso(usuarioId, "categorizar", resposta);
-  const { categoria, repete_todo_mes } = verificarResposta(resposta);
   return { categoria: nomesCategorias.includes(categoria) ? categoria : "Outros", repete: Boolean(repete_todo_mes) };
 }

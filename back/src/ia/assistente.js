@@ -1,7 +1,6 @@
-import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { config } from "../config.js";
-import { FALLBACK, clienteIa, registrarUso, verificarResposta } from "./cliente.js";
+import { gerarJson } from "./gemini.js";
 
 const INSTRUCOES = `Você é o assistente financeiro do Bolso, um app brasileiro de controle de gastos.
 Recebe fatos já calculados sobre os gastos do usuário e escreve de 2 a 4 dicas curtas.
@@ -18,17 +17,15 @@ const esquema = z.object({ dicas: z.array(z.string()) });
 export async function escreverDicas(usuarioId, fatos) {
   if (config.ia.mock) return null;
 
-  const resposta = await clienteIa().beta.messages.parse({
-    model: config.ia.modeloRapido,
-    max_tokens: 4000,
-    ...FALLBACK,
-    system: INSTRUCOES,
-    output_config: { effort: "low", format: betaZodOutputFormat(esquema) },
-    messages: [{ role: "user", content: fatos.map((f) => `- ${f.texto}`).join("\n") }],
+  const { dicas } = await gerarJson(usuarioId, "assistente", {
+    modelo: config.ia.modeloRapido,
+    instrucoes: INSTRUCOES,
+    partes: [{ text: fatos.map((f) => `- ${f.texto}`).join("\n") }],
+    esquema,
+    maxTokens: 4000,
   });
-  await registrarUso(usuarioId, "assistente", resposta);
-  return verificarResposta(resposta)
-    .dicas.map((d) => d.trim())
+  return dicas
+    .map((d) => d.trim())
     .filter(Boolean)
     .slice(0, 4);
 }

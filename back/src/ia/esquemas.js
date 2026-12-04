@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-// A API garante a estrutura (campos, tipos, obrigatórios). Já a lista de categorias vai só
-// como orientação: o SDK não envia "enum" como restrição, e uma categoria fora da lista
+// O Gemini segue a estrutura (campos, tipos, obrigatórios) e o Zod confere a resposta. Já a lista de
+// categorias vai só como orientação, sem "enum": uma categoria fora da lista
 // faria o documento inteiro falhar na validação. Quem garante a lista é o back-end,
 // que troca valores desconhecidos por "Outros".
 const listaCategorias = (nomes) => `Exatamente uma destas: ${nomes.join(", ")}`;

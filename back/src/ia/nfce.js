@@ -1,7 +1,6 @@
-import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { config } from "../config.js";
-import { CACHE, FALLBACK, clienteIa, registrarUso, verificarResposta } from "./cliente.js";
+import { gerarJson } from "./gemini.js";
 
 const INSTRUCOES = `Você organiza compras do Bolso, um app brasileiro de controle de gastos.
 Recebe a loja e os itens de um cupom fiscal eletrônico (NFC-e), já lidos do site da SEFAZ.
@@ -26,22 +25,16 @@ export async function organizarCompra(usuarioId, { loja, itens }, nomesCategoria
   if (config.ia.mock) return null;
 
   const lista = itens.map((descricao, i) => `${i}. ${descricao}`).join("\n");
-  const resposta = await clienteIa().beta.messages.parse({
-    model: config.ia.modeloRapido,
-    max_tokens: 8000,
-    ...FALLBACK,
-    // Instruções e produtos já vistos ficam no cache: ajuda quando vários cupons são lidos em seguida
-    system: [
-      { type: "text", text: INSTRUCOES, ...CACHE },
-      ...(produtosConhecidos.length
-        ? [{ type: "text", text: `Produtos que o usuário já comprou:\n${produtosConhecidos.join("\n")}`, ...CACHE }]
-        : []),
-    ],
-    output_config: { effort: "low", format: betaZodOutputFormat(esquema(nomesCategorias)) },
-    messages: [{ role: "user", content: `Loja: ${loja}\n\nItens:\n${lista || "(nenhum item novo)"}` }],
+  const { categoria, itens: nomeados } = await gerarJson(usuarioId, "nfce", {
+    modelo: config.ia.modeloRapido,
+    // Instruções e produtos já vistos vêm antes e caem no cache: ajuda quando vários cupons são lidos em seguida
+    instrucoes: produtosConhecidos.length
+      ? `${INSTRUCOES}\n\nProdutos que o usuário já comprou:\n${produtosConhecidos.join("\n")}`
+      : INSTRUCOES,
+    partes: [{ text: `Loja: ${loja}\n\nItens:\n${lista || "(nenhum item novo)"}` }],
+    esquema: esquema(nomesCategorias),
+    pensamento: "MINIMAL",
   });
-  await registrarUso(usuarioId, "nfce", resposta);
-  const { categoria, itens: nomeados } = verificarResposta(resposta);
   return {
     categoria,
     nomes: new Map(nomeados.filter((i) => i.nome_canonico?.trim()).map((i) => [i.indice, i.nome_canonico.trim()])),

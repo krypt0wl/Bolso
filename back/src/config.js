@@ -11,10 +11,10 @@ export const config = {
   jwtSecret: obrigatoria("JWT_SECRET"),
   ia: {
     mock: process.env.IA_MOCK === "true",
-    // Leitura de cupons, faturas, extratos e comprovantes
-    modeloDocumentos: process.env.IA_MODELO_DOCUMENTOS ?? "claude-opus-5-5",
-    // Gastos por texto e categorização (para economizar: claude-haiku-5-5)
-    modeloRapido: process.env.IA_MODELO_RAPIDO ?? "claude-opus-5-5",
+    // Gemini: leitura de cupons, faturas, extratos e comprovantes
+    modeloDocumentos: process.env.IA_MODELO_DOCUMENTOS ?? "gemini-3.8-flash",
+    // Gemini: gastos por texto, categorização, itens da NFC-e, filtros das perguntas e dicas
+    modeloRapido: process.env.IA_MODELO_RAPIDO ?? "gemini-3.5-flash-lite",
     // Assistente do chat, que consulta e age nos dados com ferramentas (roda com esforço baixo)
     modeloAssistente: process.env.IA_MODELO_ASSISTENTE ?? "claude-sonnet-5-5",
   },

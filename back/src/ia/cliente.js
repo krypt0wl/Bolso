@@ -1,6 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { ApiError } from "@google/genai";
 import { prisma } from "../lib/prisma.js";
 
+// Cliente do Claude, usado só no assistente do chat (agente.js). As outras tarefas usam o Gemini (gemini.js).
 // Lê ANTHROPIC_API_KEY do ambiente. Só é criado se a IA não estiver em modo mock.
 let cliente;
 export function clienteIa() {
@@ -55,14 +57,10 @@ export function ehErroTemporario(erro) {
   if (erro instanceof ErroIa) return erro.podeTentarDeNovo;
   if (erro instanceof Anthropic.APIConnectionError) return true;
   if (erro instanceof Anthropic.APIError) return erro.status === 429 || erro.status >= 500;
+  if (erro instanceof ApiError) return erro.status === 429 || erro.status >= 500;
+  // Falha de rede numa chamada ao Gemini (o fetch do Node lança TypeError "fetch failed")
+  if (erro instanceof TypeError && erro.message === "fetch failed") return true;
   return false;
-}
-
-export function verificarResposta(resposta) {
-  if (resposta.stop_reason === "refusal") throw new ErroIa("A IA não processou este conteúdo");
-  if (resposta.stop_reason === "max_tokens") throw new ErroIa("Documento grande demais para ler de uma vez");
-  if (!resposta.parsed_output) throw new ErroIa("Não foi possível entender a resposta da IA", { podeTentarDeNovo: true });
-  return resposta.parsed_output;
 }
 
 // Se o modelo recusar uma requisição, a API tenta de novo em outro modelo automaticamente
