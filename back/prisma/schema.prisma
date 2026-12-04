@@ -51,7 +51,8 @@ model Usuario {
   id         Int                @id @default(autoincrement())
   nome       String
   email      String             @unique
-  senhaHash  String
+  senhaHash  String?            // null em contas criadas pelo Google
+  googleId   String?            @unique
   criadoEm   DateTime           @default(now())
   contas     Conta[]
   categorias Categoria[]

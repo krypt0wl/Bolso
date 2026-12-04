@@ -1,6 +1,7 @@
 import * as SecureStore from "expo-secure-store";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { api, configurarSessao } from "./api";
+import { sairDoGoogle, tokenDoGoogle } from "./google";
 
 const CHAVE = "bolso.sessao";
 const ContextoSessao = createContext(null);
@@ -23,7 +24,10 @@ export function ProvedorSessao({ children }) {
     await guardar(nova && JSON.stringify(nova));
   }, []);
 
-  const sair = useCallback(() => salvar(null), [salvar]);
+  const sair = useCallback(async () => {
+    await salvar(null);
+    await sairDoGoogle();
+  }, [salvar]);
 
   useEffect(() => {
     SecureStore.getItemAsync(CHAVE)
@@ -43,6 +47,11 @@ export function ProvedorSessao({ children }) {
       carregando,
       entrar: async (email, senha) => salvar(await api.entrar(email, senha)),
       registrar: async (nome, email, senha) => salvar(await api.registrar(nome, email, senha)),
+      // Não faz nada se a pessoa fechar a escolha de conta do Google
+      entrarComGoogle: async () => {
+        const idToken = await tokenDoGoogle();
+        if (idToken) await salvar(await api.entrarComGoogle(idToken));
+      },
       sair,
     }),
     [sessao, carregando, salvar, sair],

@@ -1,6 +1,6 @@
 // Testes de ponta a ponta da API com a IA em modo mock.
 // Precisam de um Postgres de teste: TEST_DATABASE_URL=postgresql://... npm test
-import { after, before, test } from "node:test";
+import { after, before, mock, test } from "node:test";
 import assert from "node:assert/strict";
 
 const urlTeste = process.env.TEST_DATABASE_URL;
@@ -268,6 +268,50 @@ test("contas, edição completa, histórico de envios, exportação e exclusão 
   assert.equal((await chamar(token, "DELETE", "/minha-conta", { senha: "errada" })).status, 403);
   assert.equal((await chamar(token, "DELETE", "/minha-conta", { senha: "12345678" })).status, 204);
   assert.equal((await chamar(null, "POST", "/auth/entrar", { email: "basico@teste.com", senha: "12345678" })).status, 401);
+});
+
+test("login com Google: cria a conta, entra de novo, não junta com conta de senha e exclui pelo e-mail", opcoes, async () => {
+  const { config } = await import("../src/config.js");
+  const { clienteGoogle } = await import("../src/servicos/google.js");
+  assert.equal((await chamar(null, "POST", "/auth/google", { idToken: "x" })).status, 503);
+
+  config.googleClientId = "cliente-web.apps.googleusercontent.com";
+  const perfis = {
+    novo: { sub: "g-1", email: "Ana@Gmail.com", email_verified: true, name: "Ana" },
+    semVerificar: { sub: "g-2", email: "b@gmail.com", email_verified: false },
+    comSenha: { sub: "g-3", email: "senha@teste.com", email_verified: true },
+  };
+  const verificar = mock.method(clienteGoogle, "verifyIdToken", async ({ idToken, audience }) => {
+    assert.equal(audience, config.googleClientId);
+    if (!perfis[idToken]) throw new Error("assinatura inválida");
+    return { getPayload: () => perfis[idToken] };
+  });
+  try {
+    const primeira = await chamar(null, "POST", "/auth/google", { idToken: "novo" });
+    assert.equal(primeira.status, 200);
+    assert.deepEqual(primeira.corpo.usuario, { id: primeira.corpo.usuario.id, nome: "Ana", email: "ana@gmail.com", temSenha: false });
+    assert.ok((await chamar(primeira.corpo.token, "GET", "/categorias")).corpo.length > 0);
+
+    const segunda = await chamar(null, "POST", "/auth/google", { idToken: "novo" });
+    assert.equal(segunda.corpo.usuario.id, primeira.corpo.usuario.id);
+
+    assert.equal((await chamar(null, "POST", "/auth/google", { idToken: "falso" })).status, 401);
+    assert.equal((await chamar(null, "POST", "/auth/google", { idToken: "semVerificar" })).status, 401);
+    assert.equal((await chamar(null, "POST", "/auth/google", {})).status, 400);
+
+    await cadastrar("senha@teste.com");
+    assert.equal((await chamar(null, "POST", "/auth/google", { idToken: "comSenha" })).status, 409);
+
+    // Conta do Google não entra com senha nem é recriada pelo cadastro
+    assert.equal((await chamar(null, "POST", "/auth/entrar", { email: "ana@gmail.com", senha: "qualquer" })).status, 401);
+    assert.equal((await chamar(null, "POST", "/auth/registrar", { nome: "X", email: "ana@gmail.com", senha: "12345678" })).status, 409);
+
+    assert.equal((await chamar(primeira.corpo.token, "DELETE", "/minha-conta", { senha: "outra@gmail.com" })).status, 403);
+    assert.equal((await chamar(primeira.corpo.token, "DELETE", "/minha-conta", { senha: " ANA@gmail.com " })).status, 204);
+  } finally {
+    verificar.mock.restore();
+    config.googleClientId = undefined;
+  }
 });
 
 test("preços dos produtos: histórico, mercado mais barato, renomear, juntar e dica do assistente", opcoes, async () => {

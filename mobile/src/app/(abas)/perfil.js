@@ -19,8 +19,8 @@ function ItemMenu({ icone, titulo, aoTocar, perigo }) {
   );
 }
 
-// Confirmação com senha antes de apagar tudo
-function ExcluirConta({ visivel, aoFechar, aoExcluir }) {
+// Confirmação antes de apagar tudo: com a senha, ou com o e-mail em contas do Google (que não têm senha)
+function ExcluirConta({ visivel, aoFechar, aoExcluir, comEmail }) {
   const [senha, setSenha] = useState("");
   const [erro, setErro] = useState(null);
   const [excluindo, setExcluindo] = useState(false);
@@ -45,7 +45,17 @@ function ExcluirConta({ visivel, aoFechar, aoExcluir }) {
             Isso apaga para sempre sua conta, seus lançamentos, orçamentos e histórico. Exporte seus dados antes se quiser
             guardar uma cópia.
           </Text>
-          <Campo value={senha} onChangeText={setSenha} placeholder="Digite sua senha para confirmar" secureTextEntry />
+          {comEmail ? (
+            <Campo
+              value={senha}
+              onChangeText={setSenha}
+              placeholder="Digite seu e-mail para confirmar"
+              autoCapitalize="none"
+              keyboardType="email-address"
+            />
+          ) : (
+            <Campo value={senha} onChangeText={setSenha} placeholder="Digite sua senha para confirmar" secureTextEntry />
+          )}
           <Aviso mensagem={erro} />
           <Botao titulo="Excluir definitivamente" icone="trash-outline" aoTocar={confirmar} carregando={excluindo} desativado={!senha} />
           <Botao titulo="Cancelar" variante="secundario" aoTocar={aoFechar} />
@@ -116,7 +126,7 @@ export default function Perfil() {
         <Botao titulo="Sair" icone="log-out-outline" variante="secundario" aoTocar={sair} />
       </View>
 
-      {excluindo && <ExcluirConta visivel aoFechar={() => setExcluindo(false)} aoExcluir={excluirConta} />}
+      {excluindo && <ExcluirConta visivel aoFechar={() => setExcluindo(false)} aoExcluir={excluirConta} comEmail={usuario?.temSenha === false} />}
     </ScrollView>
   );
 }

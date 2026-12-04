@@ -49,6 +49,7 @@ export const api = {
   entrar: (email, senha) => requisicao("/auth/entrar", { metodo: "POST", corpo: { email, senha } }),
   registrar: (nome, email, senha) =>
     requisicao("/auth/registrar", { metodo: "POST", corpo: { nome, email, senha } }),
+  entrarComGoogle: (idToken) => requisicao("/auth/google", { metodo: "POST", corpo: { idToken } }),
 
   painel: (mes) => requisicao(`/painel?mes=${mes}`),
   categorias: () => requisicao("/categorias"),

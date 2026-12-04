@@ -118,6 +118,25 @@ Se o Cloud Build reclamar de permissão, dê à conta de serviço que ele usa (`
 
 No [Render](https://render.com), use **New > Blueprint** apontando para este repositório (o `render.yaml` já configura tudo) e preencha `DATABASE_URL`, `DIRECT_URL`, `GEMINI_API_KEY` e `ANTHROPIC_API_KEY`. As migrations rodam no build. No plano grátis o Render "dorme" depois de 15 minutos sem acesso e leva cerca de 1 minuto para acordar. Documentos enviados nesse meio-tempo ficam na fila e são lidos quando a API acorda.
 
+## Login com Google
+
+Opcional: sem configurar, o app mostra só e-mail e senha. Funciona no APK (e em development builds), não no Expo Go.
+Uma conta criada pelo Google não tem senha; e um e-mail que já tem conta com senha continua entrando com a senha
+(o cadastro com senha não confirma o e-mail, então as duas contas não são juntadas).
+
+No [Google Cloud Console](https://console.cloud.google.com/apis/credentials?project=bolso-app-7k4m), projeto `bolso-app-7k4m`:
+
+1. **Tela de consentimento OAuth** (Google Auth Platform > Branding): nome "Bolso", e-mail de suporte, público "Externo".
+   Enquanto estiver em "Teste", só entram os e-mails adicionados em "Usuários de teste".
+2. **Cliente OAuth "Aplicativo da Web"** (Credenciais > Criar credenciais > ID do cliente OAuth). Não precisa de URL de redirecionamento.
+   O ID dele vai em `GOOGLE_CLIENT_ID` (variável `$googleClientId` no `back/deploy-cloudrun.ps1`) e em
+   `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` (no `mobile/.env` e no `mobile/eas.json`). É público, não é segredo.
+3. **Cliente OAuth "Android"**, com o pacote `com.rodrickcs.bolso` e o SHA-1 da chave que assina o APK.
+   Para ver o SHA-1: na pasta `mobile`, `npx eas-cli@latest credentials` > Android > apk. O app não usa esse ID
+   diretamente, mas sem ele o Google recusa o login (erro "código 10").
+
+Depois, faça o deploy da API e gere um APK novo.
+
 ## Gerando o APK (Android)
 
 O APK é gerado na nuvem pelo [EAS Build](https://docs.expo.dev/build/setup/), sem precisar de Android Studio.

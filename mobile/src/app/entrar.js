@@ -5,11 +5,12 @@ import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LogoBolso } from "../componentes/logo";
 import { Aviso, Botao, Campo, Rotulo } from "../componentes/ui";
+import { googleDisponivel } from "../lib/google";
 import { useSessao } from "../lib/sessao";
 import { cores, espaco, fonte, peso, entrelinha, componentes } from "../lib/tema";
 
 export default function Entrar() {
-  const { entrar, registrar } = useSessao();
+  const { entrar, registrar, entrarComGoogle } = useSessao();
   const [cadastro, setCadastro] = useState(false);
   const [nome, setNome] = useState("");
   const [email, setEmail] = useState("");
@@ -17,6 +18,7 @@ export default function Entrar() {
   const [verSenha, setVerSenha] = useState(false);
   const [erro, setErro] = useState(null);
   const [enviando, setEnviando] = useState(false);
+  const [entrandoGoogle, setEntrandoGoogle] = useState(false);
 
   async function enviar() {
     setErro(null);
@@ -27,6 +29,18 @@ export default function Entrar() {
     } catch (e) {
       setErro(e.message);
       setEnviando(false);
+    }
+  }
+
+  async function comGoogle() {
+    setErro(null);
+    setEntrandoGoogle(true);
+    try {
+      await entrarComGoogle();
+    } catch (e) {
+      setErro(e.message);
+    } finally {
+      setEntrandoGoogle(false);
     }
   }
 
@@ -89,8 +103,25 @@ export default function Entrar() {
             </View>
             <Aviso mensagem={erro} />
             <View style={{ marginTop: espaco.p }}>
-              <Botao titulo={cadastro ? "Criar conta" : "Entrar"} aoTocar={enviar} carregando={enviando} />
+              <Botao titulo={cadastro ? "Criar conta" : "Entrar"} aoTocar={enviar} carregando={enviando} desativado={entrandoGoogle} />
             </View>
+            {googleDisponivel && (
+              <>
+                <View style={estilos.divisor}>
+                  <View style={estilos.linha} />
+                  <Text style={estilos.divisorTexto}>ou</Text>
+                  <View style={estilos.linha} />
+                </View>
+                <Botao
+                  titulo="Entrar com o Google"
+                  icone="logo-google"
+                  variante="secundario"
+                  aoTocar={comGoogle}
+                  carregando={entrandoGoogle}
+                  desativado={enviando}
+                />
+              </>
+            )}
           </View>
 
           <Pressable
@@ -120,6 +151,9 @@ const estilos = StyleSheet.create({
   subtitulo: { fontSize: fonte.md, lineHeight: entrelinha.md, color: cores.textoSecundario },
   formulario: { gap: espaco.xs },
   olho: { position: "absolute", right: 4, top: 0, bottom: 0, width: 48, alignItems: "center", justifyContent: "center" },
+  divisor: { flexDirection: "row", alignItems: "center", gap: espaco.p, marginVertical: espaco.xs },
+  linha: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: cores.borda },
+  divisorTexto: { fontSize: fonte.sm, color: cores.textoSecundario },
   alternar: { alignSelf: "center", minHeight: 44, justifyContent: "center", paddingHorizontal: espaco.p },
   alternarTexto: { fontSize: fonte.md, color: cores.textoSecundario },
   alternarLink: { color: cores.marca, fontWeight: peso.medio },

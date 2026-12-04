@@ -5,6 +5,7 @@ import { ErroHttp, assincrono, validar } from "../lib/erros.js";
 import { prisma } from "../lib/prisma.js";
 import { gerarToken } from "../middlewares/autenticar.js";
 import { criarCategoriasPadrao } from "../servicos/categorias.js";
+import { entrarComGoogle } from "../servicos/google.js";
 
 export const rotasAuth = Router();
 
@@ -19,7 +20,10 @@ const login = z.object({
   senha: z.string(),
 });
 
-const publico = (usuario) => ({ id: usuario.id, nome: usuario.nome, email: usuario.email });
+const google = z.object({ idToken: z.string().min(1, "token do Google ausente") });
+
+// temSenha: contas do Google não têm senha, e o app confirma a exclusão pelo e-mail
+const publico = (usuario) => ({ id: usuario.id, nome: usuario.nome, email: usuario.email, temSenha: Boolean(usuario.senhaHash) });
 
 rotasAuth.post(
   "/registrar",
@@ -42,9 +46,19 @@ rotasAuth.post(
   assincrono(async (req, res) => {
     const { email, senha } = validar(login, req.body);
     const usuario = await prisma.usuario.findUnique({ where: { email } });
+    if (usuario && !usuario.senhaHash) throw new ErroHttp(401, "Esta conta entra com o Google. Toque em Entrar com o Google");
     if (!usuario || !(await bcrypt.compare(senha, usuario.senhaHash))) {
       throw new ErroHttp(401, "E-mail ou senha incorretos");
     }
+    res.json({ token: gerarToken(usuario), usuario: publico(usuario) });
+  }),
+);
+
+rotasAuth.post(
+  "/google",
+  assincrono(async (req, res) => {
+    const { idToken } = validar(google, req.body);
+    const usuario = await entrarComGoogle(idToken);
     res.json({ token: gerarToken(usuario), usuario: publico(usuario) });
   }),
 );

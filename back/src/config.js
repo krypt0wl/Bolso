@@ -9,6 +9,8 @@ function obrigatoria(nome) {
 export const config = {
   porta: Number(process.env.PORT ?? 3000),
   jwtSecret: obrigatoria("JWT_SECRET"),
+  // ID do cliente OAuth "Web" do Google Cloud: o app pede o token com ele e a API confere. Sem ele, o login com Google fica desligado.
+  googleClientId: process.env.GOOGLE_CLIENT_ID,
   ia: {
     mock: process.env.IA_MOCK === "true",
     // Gemini: leitura de cupons, faturas, extratos e comprovantes

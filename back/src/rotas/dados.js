@@ -45,7 +45,8 @@ rotasDados.get(
   }),
 );
 
-const confirmacao = z.object({ senha: z.string().min(1, "digite sua senha para confirmar") });
+// Contas com senha confirmam com a senha; contas do Google, digitando o próprio e-mail
+const confirmacao = z.object({ senha: z.string().min(1, "digite sua senha (ou seu e-mail, se entra com o Google) para confirmar") });
 
 // Exclui a conta e tudo o que pertence a ela (as tabelas apagam em cascata)
 rotasDados.delete(
@@ -53,7 +54,10 @@ rotasDados.delete(
   assincrono(async (req, res) => {
     const { senha } = validar(confirmacao, req.body);
     const usuario = await prisma.usuario.findUnique({ where: { id: req.usuarioId } });
-    if (!usuario || !(await bcrypt.compare(senha, usuario.senhaHash))) throw new ErroHttp(403, "Senha incorreta");
+    if (!usuario) throw new ErroHttp(403, "Senha incorreta");
+    if (usuario.senhaHash ? !(await bcrypt.compare(senha, usuario.senhaHash)) : senha.trim().toLowerCase() !== usuario.email) {
+      throw new ErroHttp(403, usuario.senhaHash ? "Senha incorreta" : "O e-mail não confere");
+    }
     await prisma.usuario.delete({ where: { id: usuario.id } });
     res.status(204).end();
   }),

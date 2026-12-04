@@ -4,6 +4,8 @@ $ErrorActionPreference = "Stop"
 $projeto = "bolso-app-7k4m"
 $regiao = "southamerica-east1"
 $imagem = "$regiao-docker.pkg.dev/$projeto/bolso/api:$(Get-Date -Format yyyyMMdd-HHmmss)"
+# ID do cliente OAuth "Web" (termina em .apps.googleusercontent.com). É público, não é segredo. Vazio = login com Google desligado.
+$googleClientId = ""
 
 # 1. Monta a imagem no Cloud Build e guarda no Artifact Registry
 gcloud builds submit --project $projeto --region $regiao --tag $imagem .
@@ -18,7 +20,7 @@ gcloud run deploy bolso-api --project $projeto --region $regiao --image $imagem 
   --service-account "bolso-api@$projeto.iam.gserviceaccount.com" `
   --allow-unauthenticated `
   --no-cpu-throttling --min-instances 0 --max-instances 2 --memory 512Mi `
-  --set-env-vars "IA_MOCK=false" `
+  --set-env-vars "IA_MOCK=false,GOOGLE_CLIENT_ID=$googleClientId" `
   --set-secrets "GEMINI_API_KEY=GEMINI_API_KEY:latest,ANTHROPIC_API_KEY=ANTHROPIC_API_KEY:latest,DATABASE_URL=DATABASE_URL:latest,DIRECT_URL=DIRECT_URL:latest,JWT_SECRET=JWT_SECRET:latest"
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 

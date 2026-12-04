@@ -19,6 +19,7 @@
     "cors": "^2.8.6",
     "dotenv": "^18.0.8",
     "express": "^4.22.3",
+    "google-auth-library": "^11.3.4",
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.4.0",
     "prisma": "^6.19.3",
