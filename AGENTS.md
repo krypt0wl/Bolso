@@ -9,7 +9,8 @@
 - Login: e-mail e senha (JWT próprio) ou Google (`back/src/servicos/google.js` confere o idToken; no app, `mobile/src/lib/google.js`, que não roda no Expo Go).
 - Integrações Google (Agenda; Gmail, Planilhas, Tasks, Drive e Maps a seguir): `back/src/servicos/integracoes.js` guarda o acesso cifrado e `ESCOPOS` lista as permissões; cada serviço tem seu arquivo (`agenda.js`) e suas ferramentas só entram no assistente para quem conectou.
 - IA: Gemini (`back/src/ia/gemini.js`) para tudo: documentos, categorização, NFC-e, perguntas, dicas e o assistente do chat com ferramentas (`back/src/ia/agente.js`).
-- App: Expo + React Native (expo-router), em `mobile/`. APK: `npx eas-cli@latest build --platform android --profile apk`.
+- App: Expo + React Native (expo-router), em `mobile/`. Abas: Início · Finanças · ✦ Assistente (centro) · Calendário · Mais. O assistente é o único jeito de criar, editar ou apagar lançamentos (texto e anexos pelo clipe); as listas só mostram. Assuntos novos viram módulos da aba Mais (`mobile/src/lib/modulos.js`).
+- App (build): APK: `npx eas-cli@latest build --platform android --profile apk`.
 - Marca e interface: `docs/brand-guidelines.md`; tokens em `mobile/src/lib/tema.js` (sempre usar tokens, nunca cor ou tamanho solto).
 
 ## Comandos

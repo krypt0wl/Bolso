@@ -71,6 +71,7 @@ export const api = {
   editarTransacao: (id, dados) => requisicao(`/transacoes/${id}`, { metodo: "PATCH", corpo: dados }),
   repetirTransacao: (id, repetir) => requisicao(`/transacoes/${id}/repetir`, { metodo: "POST", corpo: { repetir } }),
   recorrencias: () => requisicao("/recorrencias"),
+  calendario: (mes) => requisicao(`/calendario?mes=${mes}`),
   integracoes: () => requisicao("/integracoes"),
   conectarGoogle: (codigo) => requisicao("/integracoes/google", { metodo: "POST", corpo: { codigo } }),
   desconectarGoogle: () => requisicao("/integracoes/google", { metodo: "DELETE" }),

@@ -34,7 +34,9 @@ Controle de gastos pessoais em que **a IA faz o trabalho chato**. Tire foto do c
 - **Custo da IA sob controle:** cada chamada ao Gemini é registrada no servidor (tabela UsoIa, e a rota `GET /uso-ia?mes=AAAA-MM` soma por tarefa). O app não mostra isso ao usuário.
 - **Inflação pessoal e preços:** cada item dos cupons vira um produto com histórico de preço. O Bolso mostra quanto cada um subiu desde a primeira compra, em qual mercado ele sai mais barato e um índice da sua inflação pessoal (a média das variações, com mais peso para o que você mais compra). Tudo calculado em código, sem gastar IA. Se a IA der dois nomes ao mesmo produto, dá para renomear ou juntar.
 - **Contas e cartões:** cada lançamento pode ser ligado a um cartão ou conta, e o painel mostra quanto saiu de cada um no mês.
-- **Edição completa e lançamento manual:** corrija valor, data, descrição, categoria e conta, ou lance um gasto à mão, sem IA.
+- **O assistente administra tudo:** o botão central (✦) abre o chat, onde você escreve gastos, anexa foto, PDF, CSV/OFX ou lê o QR Code do cupom pelo clipe, e pede para corrigir ou apagar. Tocar num lançamento em Finanças, no Início ou no Calendário abre o chat já falando dele.
+- **Calendário:** cada dia do mês com o quanto foi gasto, os gastos fixos que vencem e os eventos da Google Agenda (se conectada). Tocar no dia mostra a lista.
+- **Abas:** Início · Finanças · ✦ Assistente · Calendário · Mais. A aba Mais junta o perfil e os módulos (contas, gastos fixos, orçamentos, preços, integrações); assuntos novos entram como módulos em `mobile/src/lib/modulos.js`.
 - **Histórico de envios:** veja o que foi lido, o que deu erro, e apague um envio junto com os lançamentos dele se a leitura saiu errada.
 - **Privacidade:** a foto ou o PDF original é apagado assim que é lido. Você pode exportar todos os lançamentos em planilha (CSV para Excel) e excluir a conta com tudo dentro.
 
@@ -139,7 +141,7 @@ Depois, faça o deploy da API e gere um APK novo.
 
 ## Integrações Google (Agenda)
 
-Em **Perfil > Integrações Google** o usuário conecta uma conta Google (pode ser outra que não a do login), e o
+Em **Mais > Integrações Google** o usuário conecta uma conta Google (pode ser outra que não a do login), e o
 assistente ganha ferramentas para agir nela: `criar_lembrete_agenda` e `agendar_gastos_fixos` (os fixos viram
 eventos mensais com aviso na véspera; chamar de novo atualiza valores e tira os pausados). O app pede as permissões
 com o Google Sign-In e manda um código de uso único; a API troca esse código por um acesso permanente e guarda
@@ -201,10 +203,11 @@ back/
   src/rotas/                 auth, documentos, transações, painel, cadastros, assistente, produtos, dados, conversa
   test/                      unitários + integração
 mobile/
-  src/app/                   rotas (Expo Router): entrar, (abas)/painel, gastos, adicionar, perfil,
-                             lançamento, contas, orçamentos, produtos, produto
-  src/componentes/           peças das telas (painel, histórico de envios, gráfico de preço)
-  src/lib/                   cliente da API, sessão, formatação, tema (design tokens), marca (desenho do logo)
+  src/app/                   rotas (Expo Router): entrar, (abas)/início, finanças (gastos), assistente (perguntar),
+                             calendário, mais; perfil, contas, fixos, orçamentos, produtos, produto, qrcode, integrações
+  src/componentes/           peças das telas (painel, resultado de leitura, gráfico de preço)
+  src/lib/                   cliente da API, sessão, formatação, tema (design tokens), marca (desenho do logo),
+                             anexos do assistente, módulos da aba Mais
 docs/
   brand-guidelines.md        guia de marca: essência, cores, tipografia, logo, voz e componentes
   marca/                     logo em SVG (ícone, horizontal, monocromático) e o quadro da marca

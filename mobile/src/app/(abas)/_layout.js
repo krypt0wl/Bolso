@@ -11,8 +11,9 @@ function icone(nome) {
   };
 }
 
-// "Adicionar" é a ação principal do app: um botão verde redondo, saltado acima da barra
-function BotaoAdicionar({ onPress, onLongPress, accessibilityState }) {
+// O assistente é a ação principal do app (anotar, anexar, mudar, perguntar): um botão verde redondo,
+// saltado acima da barra
+function BotaoAssistente({ onPress, onLongPress, accessibilityState }) {
   return (
     <View style={estilos.adicionarArea}>
       <Pressable
@@ -23,10 +24,10 @@ function BotaoAdicionar({ onPress, onLongPress, accessibilityState }) {
         onLongPress={onLongPress}
         style={({ pressed }) => [estilos.adicionar, pressed && { transform: [{ scale: 0.95 }] }]}
         accessibilityRole="button"
-        accessibilityLabel="Adicionar gasto"
+        accessibilityLabel="Assistente do Bolso"
         accessibilityState={accessibilityState}
       >
-        <Ionicons name="add" size={32} color={cores.sobreMarca} />
+        <Ionicons name="sparkles" size={28} color={cores.sobreMarca} />
       </Pressable>
     </View>
   );
@@ -48,20 +49,13 @@ export default function LayoutAbas() {
       }}
     >
       <Tabs.Screen name="index" options={{ title: "Início", headerShown: false, tabBarIcon: icone("home") }} />
-      <Tabs.Screen name="gastos" options={{ title: "Gastos", tabBarIcon: icone("list") }} />
-      <Tabs.Screen
-        name="adicionar"
-        options={{ title: "Adicionar", tabBarLabel: () => null, tabBarButton: (props) => <BotaoAdicionar {...props} /> }}
-      />
+      <Tabs.Screen name="gastos" options={{ title: "Finanças", tabBarIcon: icone("wallet") }} />
       <Tabs.Screen
         name="perguntar"
-        options={{
-          title: "Assistente do Bolso",
-          tabBarLabel: "Assistente",
-          tabBarIcon: icone("chatbubble-ellipses"),
-        }}
+        options={{ title: "Assistente do Bolso", tabBarLabel: () => null, tabBarButton: (props) => <BotaoAssistente {...props} /> }}
       />
-      <Tabs.Screen name="perfil" options={{ title: "Perfil", tabBarIcon: icone("person-circle") }} />
+      <Tabs.Screen name="calendario" options={{ title: "Calendário", tabBarIcon: icone("calendar") }} />
+      <Tabs.Screen name="mais" options={{ title: "Mais", tabBarIcon: icone("grid") }} />
     </Tabs>
   );
 }

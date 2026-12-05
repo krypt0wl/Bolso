@@ -37,7 +37,7 @@ export function contextoDoUsuario({ hoje, contas, categorias, recursos = {} }) {
     `Categorias de entrada: ${nomes("RECEITA")}.`,
     recursos.agenda
       ? "Google Agenda: conectada (ferramentas de agenda disponíveis)."
-      : "Google Agenda: não conectada. Se o usuário pedir algo na agenda, diga que ele conecta em Perfil > Integrações Google.",
+      : "Google Agenda: não conectada. Se o usuário pedir algo na agenda, diga que ele conecta em Mais > Integrações Google.",
   ].join("\n");
 }
 

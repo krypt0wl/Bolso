@@ -26,13 +26,13 @@ function Rotas() {
       <Stack.Protected guard={logado}>
         <Stack.Screen name="(abas)" />
         <Stack.Screen name="orcamentos" options={{ ...comCabecalho, title: "Orçamentos" }} />
-        <Stack.Screen name="lancamento" options={{ ...comCabecalho, title: "Lançamento" }} />
         <Stack.Screen name="contas" options={{ ...comCabecalho, title: "Contas e cartões" }} />
         <Stack.Screen name="produtos" options={{ ...comCabecalho, title: "Preços dos produtos" }} />
         <Stack.Screen name="produto" options={{ ...comCabecalho, title: "Produto" }} />
         <Stack.Screen name="qrcode" options={{ ...comCabecalho, title: "Ler QR Code do cupom" }} />
         <Stack.Screen name="fixos" options={{ ...comCabecalho, title: "Gastos fixos" }} />
         <Stack.Screen name="integracoes" options={{ ...comCabecalho, title: "Integrações Google" }} />
+        <Stack.Screen name="perfil" options={{ ...comCabecalho, title: "Perfil" }} />
       </Stack.Protected>
       <Stack.Protected guard={!logado}>
         <Stack.Screen name="entrar" />

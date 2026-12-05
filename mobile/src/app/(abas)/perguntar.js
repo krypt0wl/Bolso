@@ -1,17 +1,20 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Haptics from "expo-haptics";
-import { useNavigation } from "expo-router";
-import { useLayoutEffect, useRef, useState } from "react";
+import { router, useLocalSearchParams, useNavigation } from "expo-router";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useAvisos } from "../../componentes/avisos";
-import { api } from "../../lib/api";
+import { Folha } from "../../componentes/folha";
+import { Resultado } from "../../componentes/resultado";
+import { TIPOS_DOCUMENTO, escolherArquivo, escolherFoto } from "../../lib/anexos";
+import { aguardarDocumento, api } from "../../lib/api";
 import { reais } from "../../lib/formato";
 import { cores, espaco, raios, fonte, peso, entrelinha, componentes } from "../../lib/tema";
 
 const SUGESTOES = [
-  "Quanto gastei este mês?",
   "Gastei 25 no almoço hoje",
+  "Quanto gastei este mês?",
   "Onde mais gastei este mês?",
   "Quais são meus gastos fixos?",
   "Crie um orçamento de 800 para Mercado",
@@ -21,7 +24,7 @@ const BOAS_VINDAS = {
   id: 0,
   de: "bolso",
   texto:
-    "Oi! Posso responder sobre seus gastos e também anotar, corrigir ou apagar lançamentos, mexer em orçamentos, contas e gastos fixos. O que você precisa?",
+    "Oi! Me conte um gasto, mande a foto de um cupom ou uma fatura pelo clipe, ou peça para corrigir, apagar e organizar o que quiser. O que você precisa?",
 };
 
 const SITUACAO = {
@@ -128,8 +131,67 @@ function CartaoAcao({ acao, aoMudar }) {
   );
 }
 
-function Mensagem({ mensagem, aoMudarAcao }) {
+const ANEXOS = [
+  { valor: "camera", rotulo: "Câmera", detalhe: "Foto de cupom, nota ou comprovante", icone: "camera-outline" },
+  { valor: "galeria", rotulo: "Galeria", detalhe: "Print ou foto salva", icone: "images-outline" },
+  { valor: "arquivo", rotulo: "Arquivo", detalhe: "PDF, CSV ou OFX da fatura ou extrato", icone: "document-outline" },
+  { valor: "qrcode", rotulo: "QR Code do cupom", detalhe: "Lê os itens da nota fiscal", icone: "qr-code-outline" },
+];
+
+// Documento anexado: lendo, o que foi lançado (ou o erro) e a opção de desfazer a importação
+function MensagemDocumento({ mensagem, aoMudar }) {
+  const { documento } = mensagem;
+  const [ocupado, setOcupado] = useState(false);
+  if (documento.status === "LENDO") {
+    return (
+      <View style={[estilos.bolha, estilos.bolhaBolso, estilos.pensando]}>
+        <ActivityIndicator size="small" color={cores.marca} />
+        <Text style={estilos.linhaDetalhe}>Lendo {mensagem.nome.toLowerCase()}...</Text>
+      </View>
+    );
+  }
+  async function agir(acao) {
+    setOcupado(true);
+    try {
+      aoMudar(await acao());
+    } finally {
+      setOcupado(false);
+    }
+  }
+  const naoRepetir = (t) =>
+    agir(async () => {
+      await api.repetirTransacao(t.id, false);
+      return { ...mensagem, documento: await api.documento(documento.id) };
+    });
+  const desfazer = () =>
+    agir(async () => {
+      await api.apagarDocumento(documento.id, true);
+      return { ...mensagem, desfeito: true };
+    });
+  return (
+    <View style={[estilos.cartao, { gap: espaco.p }]}>
+      <Resultado
+        documento={documento}
+        aoNaoRepetir={naoRepetir}
+      />
+      {documento.status === "PRONTO" && !mensagem.desfeito && documento.transacoes?.length > 0 && (
+        <Pressable
+          onPress={desfazer}
+          disabled={ocupado}
+          hitSlop={10}
+          accessibilityRole="button"
+        >
+          <Text style={estilos.desfazer}>Desfazer importação</Text>
+        </Pressable>
+      )}
+      {mensagem.desfeito && <Text style={estilos.cartaoSituacao}>Importação desfeita: os lançamentos foram apagados.</Text>}
+    </View>
+  );
+}
+
+function Mensagem({ mensagem, aoMudarAcao, aoMudarMensagem }) {
   const minha = mensagem.de === "voce";
+  if (mensagem.documento) return <MensagemDocumento mensagem={mensagem} aoMudar={aoMudarMensagem} />;
   return (
     <View style={{ gap: espaco.p }}>
       <View style={[estilos.bolha, minha ? estilos.bolhaMinha : estilos.bolhaBolso, mensagem.erro && estilos.bolhaErro]}>
@@ -143,11 +205,20 @@ function Mensagem({ mensagem, aoMudarAcao }) {
   );
 }
 
+// Como um anexo entra no histórico da IA: o que foi lançado, com os ids para ela poder corrigir depois
+function resumoDocumento({ nome, documento, desfeito }) {
+  if (documento.status === "ERRO") return `[Anexo "${nome}": não deu para ler (${documento.erro})]`;
+  if (desfeito) return `[Anexo "${nome}": importação desfeita pelo usuário, nada ficou lançado]`;
+  const linhas = (documento.transacoes ?? []).map((t) => `#${t.id} ${t.descricao} ${reais(t.valor)} (${t.categoria?.nome ?? "sem categoria"})`);
+  return `[Anexo "${nome}" lido. Lançamentos criados: ${linhas.join("; ") || "nenhum"}]`;
+}
+
 // O que a IA precisa lembrar da conversa: o texto de cada lado e como ficou cada cartão
 function paraHistorico(mensagens) {
   return mensagens
-    .filter((m) => m.id !== BOAS_VINDAS.id && !m.erro)
+    .filter((m) => m.id !== BOAS_VINDAS.id && !m.erro && m.documento?.status !== "LENDO")
     .map((m) => {
+      if (m.documento) return { papel: "bolso", texto: resumoDocumento(m) };
       const cartoes = (m.acoes ?? []).map((a) => `[${a.resumo}: ${SITUACAO[a.situacao].texto ?? "aguardando confirmação"}]`);
       return { papel: m.de === "voce" ? "usuario" : "bolso", texto: [m.texto, ...cartoes].join("\n") };
     });
@@ -160,7 +231,20 @@ export default function Perguntar() {
   const [referencias, setReferencias] = useState("");
   const [texto, setTexto] = useState("");
   const [pensando, setPensando] = useState(false);
+  const [menuAnexo, setMenuAnexo] = useState(false);
+  // Anexo escolhido esperando a pessoa dizer o que é: { nome, carregar }
+  const [anexoSemTipo, setAnexoSemTipo] = useState(null);
   const rolagem = useRef(null);
+  const { alerta } = useAvisos();
+
+  // Veio de um toque num lançamento (Finanças, Início, Calendário): a conversa começa falando dele
+  const { sobreId, sobre } = useLocalSearchParams();
+  useEffect(() => {
+    if (!sobreId) return;
+    setReferencias((atuais) => [atuais, `#${sobreId} ${sobre}`].filter(Boolean).join("\n"));
+    setTexto(`Sobre ${sobre}: `);
+    router.setParams({ sobreId: undefined, sobre: undefined });
+  }, [sobreId, sobre]);
 
   useLayoutEffect(() => {
     navegacao.setOptions({
@@ -203,6 +287,41 @@ export default function Perguntar() {
     }
   }
 
+  function mudarMensagem(nova) {
+    setMensagens((atuais) => atuais.map((m) => (m.id === nova.id ? nova : m)));
+  }
+
+  // Manda o anexo para a fila de leitura e acompanha na conversa até virar lançamento
+  async function enviarAnexo({ nome, carregar }, tipo) {
+    const id = Date.now();
+    setMensagens((atuais) => [
+      ...atuais,
+      { id, de: "voce", texto: `📎 ${nome}` },
+      { id: id + 1, de: "bolso", nome, documento: { status: "LENDO" } },
+    ]);
+    try {
+      const enviado = await api.enviarArquivo(await carregar(), tipo);
+      const documento = await aguardarDocumento(enviado.id);
+      mudarMensagem({ id: id + 1, de: "bolso", nome, documento });
+    } catch (e) {
+      setMensagens((atuais) => atuais.map((m) => (m.id === id + 1 ? { id: id + 1, de: "bolso", texto: e.message, erro: true } : m)));
+    }
+  }
+
+  async function escolherAnexo(opcao) {
+    setMenuAnexo(false);
+    if (opcao === "qrcode") return router.push("/qrcode");
+    try {
+      const anexo = opcao === "arquivo" ? await escolherArquivo() : await escolherFoto(opcao === "camera");
+      if (!anexo) return;
+      // CSV e OFX são sempre extrato; para foto e PDF, pergunta o que é
+      if (anexo.extrato) enviarAnexo(anexo, "EXTRATO");
+      else setAnexoSemTipo(anexo);
+    } catch (e) {
+      alerta("Não deu para anexar", e.message);
+    }
+  }
+
   function mudarAcao(mensagemId, nova) {
     setMensagens((atuais) =>
       atuais.map((m) => (m.id === mensagemId ? { ...m, acoes: m.acoes.map((a) => (a.id === nova.id ? nova : a)) } : m)),
@@ -218,7 +337,7 @@ export default function Perguntar() {
         keyboardShouldPersistTaps="handled"
       >
         {mensagens.map((m) => (
-          <Mensagem key={m.id} mensagem={m} aoMudarAcao={mudarAcao} />
+          <Mensagem key={m.id} mensagem={m} aoMudarAcao={mudarAcao} aoMudarMensagem={mudarMensagem} />
         ))}
         {pensando && (
           <View style={[estilos.bolha, estilos.bolhaBolso, estilos.pensando]}>
@@ -238,11 +357,21 @@ export default function Perguntar() {
       </ScrollView>
 
       <View style={estilos.barra}>
+        <Pressable
+          onPress={() => setMenuAnexo(true)}
+          disabled={pensando}
+          hitSlop={8}
+          style={({ pressed }) => [estilos.anexar, (pensando || pressed) && { opacity: 0.5 }]}
+          accessibilityRole="button"
+          accessibilityLabel="Anexar foto, arquivo ou QR Code"
+        >
+          <Ionicons name="attach" size={24} color={cores.marca} />
+        </Pressable>
         <TextInput
           style={estilos.campo}
           value={texto}
           onChangeText={setTexto}
-          placeholder="Pergunte ou peça algo"
+          placeholder="Escreva um gasto ou peça algo"
           placeholderTextColor={cores.textoSuave}
           onSubmitEditing={() => enviar()}
           returnKeyType="send"
@@ -259,6 +388,19 @@ export default function Perguntar() {
           <Ionicons name="arrow-up" size={22} color={cores.sobreMarca} />
         </Pressable>
       </View>
+
+      <Folha visivel={menuAnexo} titulo="Anexar" opcoes={ANEXOS} aoEscolher={escolherAnexo} aoCancelar={() => setMenuAnexo(false)} />
+      <Folha
+        visivel={!!anexoSemTipo}
+        titulo="O que é este documento?"
+        opcoes={TIPOS_DOCUMENTO}
+        aoEscolher={(tipo) => {
+          const anexo = anexoSemTipo;
+          setAnexoSemTipo(null);
+          enviarAnexo(anexo, tipo);
+        }}
+        aoCancelar={() => setAnexoSemTipo(null)}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -314,7 +456,7 @@ const estilos = StyleSheet.create({
     gap: espaco.p,
     padding: espaco.p,
     paddingHorizontal: espaco.m,
-    // Folga para o botão "+" da barra de abas, que fica saltado para cima
+    // Folga para o botão do assistente na barra de abas, que fica saltado para cima
     paddingBottom: espaco.g,
     borderTopWidth: 1,
     borderTopColor: cores.borda,
@@ -331,6 +473,7 @@ const estilos = StyleSheet.create({
     color: cores.texto,
     backgroundColor: cores.fundo,
   },
+  anexar: { width: componentes.toqueMinimo, height: componentes.toqueMinimo, alignItems: "center", justifyContent: "center" },
   enviar: {
     width: componentes.toqueMinimo,
     height: componentes.toqueMinimo,

@@ -1,5 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { router, useFocusEffect } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
 import { Aviso, SeletorMes, Vazio } from "../../componentes/ui";
@@ -7,7 +7,7 @@ import { api } from "../../lib/api";
 import { iconeCategoria } from "../../lib/categorias";
 import { diaMes, mesAtual, reais } from "../../lib/formato";
 import { cores, espaco, raios, fonte, peso } from "../../lib/tema";
-import { useAvisos } from "../../componentes/avisos";
+import { falarSobre } from "../../lib/assistente";
 
 // Lançado à mão é o caso comum: só as outras origens aparecem na linha
 const ROTULO_ORIGEM = {
@@ -49,7 +49,7 @@ function agruparPorDia(transacoes) {
   }));
 }
 
-function ItemGasto({ transacao, primeiro, ultimo, aoTocar, aoSegurar }) {
+function ItemGasto({ transacao, primeiro, ultimo, aoTocar }) {
   const receita = transacao.tipo === "RECEITA";
   const detalhes = [
     transacao.categoria?.nome ?? "Sem categoria",
@@ -62,7 +62,6 @@ function ItemGasto({ transacao, primeiro, ultimo, aoTocar, aoSegurar }) {
   return (
     <Pressable
       onPress={aoTocar}
-      onLongPress={aoSegurar}
       style={({ pressed }) => [estilos.item, primeiro && estilos.itemPrimeiro, ultimo && estilos.itemUltimo, pressed && { backgroundColor: cores.fundo }]}
       accessibilityRole="button"
       accessibilityHint="Toque para editar, segure para apagar"
@@ -120,7 +119,6 @@ function Resumo({ transacoes }) {
 }
 
 export default function Gastos() {
-  const { alerta, toast } = useAvisos();
   const [mes, setMes] = useState(mesAtual());
   const [transacoes, setTransacoes] = useState(null);
   const [erro, setErro] = useState(null);
@@ -135,31 +133,12 @@ export default function Gastos() {
     }
   }, [mes]);
 
-  // Recarrega ao voltar da tela de edição
+  // Recarrega ao voltar do assistente, que pode ter mudado os lançamentos
   useFocusEffect(
     useCallback(() => {
       carregar();
     }, [carregar]),
   );
-
-  function confirmarExclusao(transacao) {
-    alerta("Apagar lançamento?", `${transacao.descricao} · ${reais(transacao.valor)}`, [
-      { text: "Cancelar", style: "cancel" },
-      {
-        text: "Apagar",
-        style: "destructive",
-        onPress: async () => {
-          try {
-            await api.apagarTransacao(transacao.id);
-            setTransacoes((lista) => lista.filter((t) => t.id !== transacao.id));
-            toast("Lançamento apagado");
-          } catch (e) {
-            setErro(e.message);
-          }
-        },
-      },
-    ]);
-  }
 
   return (
     <SectionList
@@ -172,20 +151,14 @@ export default function Gastos() {
           <SeletorMes mes={mes} aoMudar={setMes} />
           <Aviso mensagem={erro} />
           {transacoes?.length > 0 && <Resumo transacoes={transacoes} />}
-          <View style={estilos.cabecalho}>
-            <Text style={estilos.dica}>
-              {transacoes?.length ? "Toque para editar, segure para apagar." : ""}
-            </Text>
-            <Pressable onPress={() => router.push("/lancamento")} hitSlop={10} style={estilos.novo} accessibilityRole="button">
-              <Ionicons name="add" size={18} color={cores.marca} />
-              <Text style={estilos.novoTexto}>Novo</Text>
-            </Pressable>
-          </View>
+          {transacoes?.length > 0 && (
+            <Text style={estilos.dica}>Toque num lançamento para pedir ao assistente que corrija ou apague.</Text>
+          )}
         </View>
       }
       ListEmptyComponent={
         transacoes && (
-          <Vazio icone="wallet-outline" texto="Nenhum lançamento neste mês. Toque no + para mandar um cupom, uma fatura ou escrever um gasto." />
+          <Vazio icone="wallet-outline" texto="Nenhum lançamento neste mês. Toque no assistente (✦) para escrever um gasto ou mandar um cupom, fatura ou extrato." />
         )
       }
       renderSectionHeader={({ section }) => (
@@ -199,8 +172,7 @@ export default function Gastos() {
           transacao={item}
           primeiro={index === 0}
           ultimo={index === section.data.length - 1}
-          aoTocar={() => router.push(`/lancamento?id=${item.id}`)}
-          aoSegurar={() => confirmarExclusao(item)}
+          aoTocar={() => falarSobre(item)}
         />
       )}
       refreshControl={
@@ -220,10 +192,7 @@ export default function Gastos() {
 
 const estilos = StyleSheet.create({
   lista: { padding: espaco.m, paddingBottom: espaco.ggg },
-  cabecalho: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   dica: { fontSize: fonte.sm, color: cores.textoSuave, flex: 1 },
-  novo: { flexDirection: "row", alignItems: "center", gap: espaco.xs, minHeight: 36 },
-  novoTexto: { fontSize: fonte.md, fontWeight: peso.medio, color: cores.marca },
   resumo: {
     flexDirection: "row",
     alignItems: "center",

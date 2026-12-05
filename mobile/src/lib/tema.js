@@ -90,7 +90,7 @@ export const fonte = { xs: 12, sm: 14, md: 16, lg: 18, xl: 22, xxl: 28, numero: 
 export const peso = { regular: "400", medio: "600", forte: "700" };
 export const entrelinha = { sm: 20, md: 24 };
 
-// Sombra para o que flutua sobre a tela (botão +, avisos)
+// Sombra para o que flutua sobre a tela (botão do assistente, avisos)
 export const sombras = {
   flutuante: {
     shadowColor: cores.sombra,

@@ -92,7 +92,7 @@ export async function clienteGoogle(usuarioId, recurso) {
   exigirConfiguracao();
   const integracao = await prisma.integracaoGoogle.findUnique({ where: { usuarioId } });
   if (!integracao?.escopos.includes(ESCOPOS[recurso])) {
-    throw new ErroHttp(409, `O usuário ainda não conectou o Google (${recurso}). Ele conecta em Perfil > Integrações Google`);
+    throw new ErroHttp(409, `O usuário ainda não conectou o Google (${recurso}). Ele conecta em Mais > Integrações Google`);
   }
   const cliente = new OAuth2Client({
     clientId: config.googleClientId,
@@ -111,7 +111,7 @@ export async function chamarGoogle(usuarioId, cliente, pedido) {
   } catch (erro) {
     if (erro?.response?.data?.error === "invalid_grant" || erro?.message?.includes("invalid_grant")) {
       await prisma.integracaoGoogle.deleteMany({ where: { usuarioId } });
-      throw new ErroHttp(409, "O acesso ao Google foi cancelado. O usuário precisa conectar de novo em Perfil > Integrações Google");
+      throw new ErroHttp(409, "O acesso ao Google foi cancelado. O usuário precisa conectar de novo em Mais > Integrações Google");
     }
     const status = erro?.response?.status;
     throw new ErroHttp(status === 404 ? 404 : 400, `O Google respondeu com erro${status ? ` (${status})` : ""}. Tente de novo`);

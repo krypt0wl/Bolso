@@ -1,13 +1,12 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { File, Paths } from "expo-file-system";
-import { router } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { Avatar, Aviso, Botao, Campo, Cartao } from "../../componentes/ui";
-import { api } from "../../lib/api";
-import { useSessao } from "../../lib/sessao";
-import { cores, espaco, raios, fonte, peso, entrelinha } from "../../lib/tema";
+import { Avatar, Aviso, Botao, Campo, Cartao } from "../componentes/ui";
+import { api } from "../lib/api";
+import { useSessao } from "../lib/sessao";
+import { cores, espaco, raios, fonte, peso, entrelinha } from "../lib/tema";
 
 function ItemMenu({ icone, titulo, aoTocar, perigo }) {
   return (
@@ -102,14 +101,6 @@ export default function Perfil() {
           <Text style={estilos.nome} numberOfLines={1}>{usuario?.nome}</Text>
           <Text style={estilos.email} numberOfLines={1}>{usuario?.email}</Text>
         </View>
-      </Cartao>
-
-      <Cartao style={{ paddingVertical: espaco.xs }}>
-        <ItemMenu icone="card-outline" titulo="Contas e cartões" aoTocar={() => router.push("/contas")} />
-        <ItemMenu icone="repeat" titulo="Gastos fixos" aoTocar={() => router.push("/fixos")} />
-        <ItemMenu icone="pie-chart-outline" titulo="Orçamentos" aoTocar={() => router.push("/orcamentos")} />
-        <ItemMenu icone="pricetags-outline" titulo="Preços dos produtos" aoTocar={() => router.push("/produtos")} />
-        <ItemMenu icone="logo-google" titulo="Integrações Google" aoTocar={() => router.push("/integracoes")} />
       </Cartao>
 
       <Text style={estilos.secao}>Seus dados</Text>

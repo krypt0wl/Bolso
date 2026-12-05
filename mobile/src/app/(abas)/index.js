@@ -10,6 +10,7 @@ import { Avatar, Aviso, Cartao, Vazio } from "../../componentes/ui";
 import { api } from "../../lib/api";
 import { iconeCategoria } from "../../lib/categorias";
 import { diaMes, mesAtual, nomeDoMes, reais, somarMes } from "../../lib/formato";
+import { falarSobre } from "../../lib/assistente";
 import { saudacao } from "../../lib/saudacao";
 import { useSessao } from "../../lib/sessao";
 import { cores, espaco, raios, fonte, peso, entrelinha } from "../../lib/tema";
@@ -118,7 +119,7 @@ function GastosPorCategoria({ painel, mes }) {
         </Pressable>
       </View>
       {fatias.length === 0 ? (
-        <Vazio icone="receipt-outline" texto="Nenhum gasto neste mês. Toque no + para adicionar um cupom, uma fatura ou digitar um gasto." />
+        <Vazio icone="receipt-outline" texto="Nenhum gasto neste mês. Toque no assistente (✦) para escrever um gasto ou mandar um cupom, fatura ou extrato." />
       ) : (
         <View style={estilos.categorias}>
           <Rosca fatias={fatias} total={painel.despesas} legenda={soMes(mes)} tamanho={140} />
@@ -159,7 +160,7 @@ function TransacoesRecentes({ transacoes }) {
         return (
           <Pressable
             key={t.id}
-            onPress={() => router.push(`/lancamento?id=${t.id}`)}
+            onPress={() => falarSobre(t)}
             style={({ pressed }) => [estilos.transacao, pressed && { opacity: 0.6 }]}
             accessibilityRole="button"
           >
@@ -249,6 +250,12 @@ export default function Painel() {
     cancelar: "Marcada para cancelar. Se cobrar de novo, o Bolso avisa",
     ignorar: "Tirada das cobranças recorrentes",
   };
+  // Alertas apontam para um lançamento do mês: mudanças nele passam pelo assistente
+  function abrirLancamento(id) {
+    const transacao = transacoes.find((t) => t.id === id);
+    if (transacao) falarSobre(transacao);
+  }
+
   const marcar = (chave, tipo) => responder(() => api.marcar(chave, tipo), MENSAGEM_MARCACAO[tipo]);
   const desmarcar = (chave) => responder(() => api.desmarcar(chave), "Marcação desfeita");
 
@@ -275,7 +282,7 @@ export default function Painel() {
       ) : (
         <>
           <Destaque painel={doMes} mes={mes} />
-          <ListaAlertas alertas={alertas} aoMarcar={marcar} aoAbrir={(id) => router.push(`/lancamento?id=${id}`)} />
+          <ListaAlertas alertas={alertas} aoMarcar={marcar} aoAbrir={abrirLancamento} />
           <CartaoAssistente
             assistente={assistente?.mes === mes ? assistente : null}
             carregando={pensando && assistente?.mes !== mes}

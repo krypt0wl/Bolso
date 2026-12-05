@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { config } from "../src/config.js";
 import { cifrar, decifrar } from "../src/lib/cifra.js";
-import { montarEventoFixo, montarLembrete } from "../src/servicos/agenda.js";
+import { montarEventoFixo, montarLembrete, quandoDoEvento } from "../src/servicos/agenda.js";
+import { diaNoMes } from "../src/servicos/calendario.js";
 
 test("cifra: volta o mesmo texto, muda a cada vez e recusa texto adulterado ou chave errada", () => {
   config.chaveIntegracoes = crypto.randomBytes(32).toString("base64");
@@ -43,4 +44,15 @@ test("gasto fixo vira evento mensal marcado; dia 29 a 31 cai no último dia do m
   assert.deepEqual(evento.start, { date: "2026-12-15" });
   assert.deepEqual(evento.extendedProperties.private, { bolso: "fixo", bolsoFixo: "7" });
   assert.deepEqual(montarEventoFixo({ ...fixo, dia: 31, proximaData: new Date("2026-12-31T00:00:00Z") }).recurrence, ["RRULE:FREQ=MONTHLY;BYMONTHDAY=-1"]);
+});
+
+test("calendário: vencimento cai no último dia em meses curtos e eventos ficam no horário de São Paulo", () => {
+  assert.equal(diaNoMes("2026-02", 31), "2026-02-28");
+  assert.equal(diaNoMes("2028-02", 30), "2028-02-29");
+  assert.equal(diaNoMes("2026-12", 5), "2026-12-05");
+  assert.deepEqual(quandoDoEvento({ start: { date: "2026-12-25" } }), { data: "2026-12-25", hora: null });
+  // 01:30 em UTC ainda é dia 9 em São Paulo
+  assert.deepEqual(quandoDoEvento({ start: { dateTime: "2026-12-10T01:30:00Z" } }), { data: "2026-12-09", hora: "22:30" });
+  assert.deepEqual(quandoDoEvento({ start: { dateTime: "2026-12-10T09:00:00-03:00" } }), { data: "2026-12-10", hora: "09:00" });
+  assert.deepEqual(quandoDoEvento({ start: { dateTime: "2026-12-20T09:30:00", timeZone: "America/Sao_Paulo" } }), { data: "2026-12-20", hora: "09:30" });
 });

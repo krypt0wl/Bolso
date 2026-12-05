@@ -386,7 +386,17 @@ test("integração com a Google Agenda: conecta, sincroniza os fixos sem duplica
       titulo: "x", data: "2026-12-20", hora: "25:00", avisar_minutos_antes: 0, observacao: "",
     })).texto, /^Erro: hora/);
 
+    // Calendário do app: vencimentos dos fixos ativos e eventos da agenda, sem repetir os fixos que o Bolso pôs lá
+    const calendario = (await chamar(token, "GET", "/calendario?mes=2026-12")).corpo;
+    assert.equal(calendario.agendaConectada, true);
+    assert.deepEqual(calendario.vencimentos, [{ data: "2026-12-10", descricao: "Netflix", valor: 55.9 }]);
+    assert.deepEqual(calendario.eventos, [{ data: "2026-12-20", hora: "09:30", titulo: "Pagar fatura" }]);
+
     assert.equal((await chamar(token, "DELETE", "/integracoes/google")).status, 204);
+    const semAgenda = (await chamar(token, "GET", "/calendario?mes=2026-12")).corpo;
+    assert.equal(semAgenda.agendaConectada, false);
+    assert.deepEqual(semAgenda.eventos, []);
+    assert.equal(semAgenda.vencimentos.length, 1);
     assert.equal((await chamar(token, "GET", "/integracoes")).corpo.google, null);
     assert.match((await rodarFerramenta(ferramentas.agendar_gastos_fixos, {})).texto, /^Erro: .*Integrações Google/);
   } finally {

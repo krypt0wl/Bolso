@@ -31,7 +31,7 @@ export function montarEventoFixo(fixo) {
   const data = fixo.proximaData.toISOString().slice(0, 10);
   return {
     summary: `💸 ${fixo.descricao} · ${reais(Number(fixo.valor))}`,
-    description: "Gasto fixo do Bolso. Para mudar, edite no app (Perfil > Gastos fixos) e peça ao assistente para atualizar a agenda.",
+    description: "Gasto fixo do Bolso. Para mudar, edite no app (Mais > Gastos fixos) e peça ao assistente para atualizar a agenda.",
     start: { date: data },
     end: { date: diaSeguinte(data) },
     recurrence: [`RRULE:FREQ=MONTHLY;BYMONTHDAY=${fixo.dia <= 28 ? fixo.dia : -1}`],
@@ -75,4 +75,40 @@ export async function sincronizarFixos(usuarioId) {
     resultado.removidos += 1;
   }
   return resultado;
+}
+
+// "2026-12-10T09:00:00-03:00" -> { data: "2026-12-10", hora: "09:00" } no horário de São Paulo
+const DATA_HORA_SP = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: FUSO, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+export function quandoDoEvento(evento) {
+  if (evento.start?.date) return { data: evento.start.date, hora: null };
+  // Sem fuso no texto, o horário já é o local do evento
+  if (!/(Z|[+-]\d{2}:\d{2})$/.test(evento.start.dateTime)) {
+    return { data: evento.start.dateTime.slice(0, 10), hora: evento.start.dateTime.slice(11, 16) };
+  }
+  const [data, hora] = DATA_HORA_SP.format(new Date(evento.start.dateTime)).split(" ");
+  return { data, hora };
+}
+
+// Eventos da agenda principal no mês (AAAA-MM), menos os gastos fixos que o próprio Bolso colocou lá
+export async function eventosDoMes(usuarioId, mes) {
+  const cliente = await clienteGoogle(usuarioId, "agenda");
+  const [ano, numero] = mes.split("-").map(Number);
+  const seguinte = numero === 12 ? `${ano + 1}-01` : `${ano}-${String(numero + 1).padStart(2, "0")}`;
+  const { items = [] } = await chamarGoogle(usuarioId, cliente, {
+    url: EVENTOS,
+    params: {
+      timeMin: `${mes}-01T00:00:00-03:00`,
+      timeMax: `${seguinte}-01T00:00:00-03:00`,
+      singleEvents: true,
+      orderBy: "startTime",
+      maxResults: 250,
+      timeZone: FUSO,
+    },
+  });
+  return items
+    .filter((e) => e.status !== "cancelled" && e.extendedProperties?.private?.bolso !== "fixo")
+    .map((e) => ({ ...quandoDoEvento(e), titulo: e.summary || "(sem título)" }))
+    .filter((e) => e.data.startsWith(mes));
 }
