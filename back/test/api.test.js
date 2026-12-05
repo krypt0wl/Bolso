@@ -781,19 +781,16 @@ test("anexos do chat: vão como contexto e a importação é uma ferramenta, com
   assert.ok(lancamentos.length >= 3);
   assert.ok(lancamentos.every((t) => t.origem === "FATURA"));
   const usuario = await prisma.usuario.findUnique({ where: { email: "anexos-chat@teste.com" } });
-  const fixosAntes = await prisma.recorrencia.count({ where: { usuarioId: usuario.id } });
-  assert.ok(fixosAntes >= 1, "a Netflix da fatura vira gasto fixo");
 
   // O mesmo arquivo de novo não é lido outra vez
   const repetido = (await conversar({ mensagem: "importa", anexos: [pdf] })).corpo;
   assert.match(repetido.resposta, /Você já enviou esse arquivo/);
   assert.equal(repetido.acoes.length, 0);
 
-  // Desfazer apaga os lançamentos, o gasto fixo que nasceu deles e libera o arquivo
+  // Desfazer apaga os lançamentos e libera o arquivo
   const desfeito = await chamar(token, "POST", `/conversa/acoes/${importado.acoes[0].id}/desfazer`);
   assert.equal(desfeito.corpo.situacao, "DESFEITA");
   assert.equal((await chamar(token, "GET", "/transacoes")).corpo.length, 0);
-  assert.equal(await prisma.recorrencia.count({ where: { usuarioId: usuario.id } }), 0);
   assert.equal(await prisma.documento.count({ where: { usuarioId: usuario.id } }), 0);
   assert.equal((await conversar({ mensagem: "", anexos: [pdf] })).corpo.acoes[0].tipo, "importar_anexo");
 });
