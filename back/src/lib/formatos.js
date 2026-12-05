@@ -1,4 +1,4 @@
-// Formatos que a API do Claude lê direto, mais os arquivos de texto que os bancos exportam
+// Formatos que o Gemini lê direto, mais os arquivos de texto que os bancos exportam
 export const IMAGENS = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 export const TEXTOS = new Set(["text/csv", "text/plain", "application/x-ofx", "application/ofx", "text/x-ofx"]);
 

@@ -11,20 +11,21 @@ import { hojeISO, interpretarTextoLocal } from "./texto.js";
 const MAX_HISTORICO = 12;
 const MAX_REFERENCIAS = 25;
 
-// O app manda o histórico em texto; a API quer começar pelo usuário e alternar papéis
+// O app manda o histórico em texto; o Gemini quer começar pelo usuário e alternar papéis
 export function montarHistorico(historico = []) {
   const mensagens = historico
     .slice(-MAX_HISTORICO)
-    .map((m) => ({ role: m.papel === "bolso" ? "assistant" : "user", content: String(m.texto ?? "").slice(0, 2000) }))
-    .filter((m) => m.content.trim());
+    .map((m) => ({ role: m.papel === "bolso" ? "model" : "user", texto: String(m.texto ?? "").slice(0, 2000) }))
+    .filter((m) => m.texto.trim());
   while (mensagens.length && mensagens[0].role !== "user") mensagens.shift();
   // Duas mensagens seguidas do mesmo lado viram uma só
-  return mensagens.reduce((lista, m) => {
+  const juntas = mensagens.reduce((lista, m) => {
     const ultima = lista.at(-1);
-    if (ultima?.role === m.role) ultima.content += `\n\n${m.content}`;
+    if (ultima?.role === m.role) ultima.texto += `\n\n${m.texto}`;
     else lista.push({ ...m });
     return lista;
   }, []);
+  return juntas.map((m) => ({ role: m.role, parts: [{ text: m.texto }] }));
 }
 
 // Junta as referências antigas com as novas ("#123 Uber · 17/10 · R$ 23,15"), sem repetir e sem crescer demais

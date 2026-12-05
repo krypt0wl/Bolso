@@ -22,7 +22,7 @@ Controle de gastos pessoais em que **a IA faz o trabalho chato**. Tire foto do c
 - **Conciliação:** o mesmo gasto que chega pelo cupom e pela fatura é contado uma vez só. A fatura vale como valor oficial e o cupom guarda os itens. O mesmo arquivo enviado de novo é recusado antes de chegar na IA, sem gastar créditos; e uma fatura ou extrato baixado de novo, com linhas repetidas, não duplica nada.
 - **Painel do mês** com gastos por categoria, entradas e saldo.
 - **Assistente do mês:** compara com o mês anterior, prevê o fechamento, aponta gastos fora do padrão e orçamentos estourando. As contas são feitas em código; a IA (Gemini Flash-Lite) só escreve as dicas, no máximo uma vez por dia, por menos de US$ 0,001 cada. Sem IA, o cartão mostra os mesmos fatos em texto pronto.
-- **Assistente que conversa e age:** no chat você pergunta (*"quanto gastei com Uber desde agosto?"*) e também pede (*"anota 30 de uber no Nubank"*, *"muda tudo da Shell para Transporte"*, *"apaga o iFood duplicado de sexta"*, *"cria um orçamento de 800 para Mercado"*, *"pausa a Netflix"*). A IA (Sonnet 5.5, esforço baixo) escolhe entre 11 ferramentas; quem executa é o servidor, com o seu login e as mesmas regras das telas.
+- **Assistente que conversa e age:** no chat você pergunta (*"quanto gastei com Uber desde agosto?"*) e também pede (*"anota 30 de uber no Nubank"*, *"muda tudo da Shell para Transporte"*, *"apaga o iFood duplicado de sexta"*, *"cria um orçamento de 800 para Mercado"*, *"pausa a Netflix"*). A IA (Gemini 3.8 Flash, raciocínio baixo) escolhe entre 11 ferramentas; quem executa é o servidor, com o seu login e as mesmas regras das telas.
   - Criar algo novo acontece na hora, com botão **Desfazer** por 24 horas.
   - Editar, apagar e mexer em orçamento, conta, gasto fixo ou assinatura viram uma **proposta**: um cartão no chat mostra o que vai mudar, e só o seu toque em Confirmar executa. A IA não tem como confirmar sozinha, a proposta vale por 30 minutos e cada uma executa uma vez só.
   - Até 50 lançamentos por ação; excluir a conta e exportar dados ficam fora do chat. Descrições vindas de cupons e extratos são tratadas como dados, nunca como ordens.
@@ -31,7 +31,7 @@ Controle de gastos pessoais em que **a IA faz o trabalho chato**. Tire foto do c
 - **Gastos fixos que se repetem sozinhos:** ao ler um texto, comprovante ou boleto, a IA já diz se é um gasto fixo mensal (assinatura, aluguel, mensalidade), sem chamada extra. No dia do vencimento, o Bolso lança o gasto sozinho; quando a fatura chega, a cobrança real substitui o automático, mesmo com reajuste. Dá para desfazer ("Não repetir"), pausar e editar valor e dia. A previsão do fim do mês soma os fixos que ainda vão cair.
 - **Orçamentos por categoria** com medidor e alerta a partir de 80%.
 - **Cobranças recorrentes detectadas** (assinaturas, aluguel...), avisando quando uma parou de cobrar.
-- **Custo da IA sob controle:** cada chamada à IA (Gemini e Claude) é registrada no servidor (tabela UsoIa, e a rota `GET /uso-ia?mes=AAAA-MM` soma por tarefa). O app não mostra isso ao usuário.
+- **Custo da IA sob controle:** cada chamada ao Gemini é registrada no servidor (tabela UsoIa, e a rota `GET /uso-ia?mes=AAAA-MM` soma por tarefa). O app não mostra isso ao usuário.
 - **Inflação pessoal e preços:** cada item dos cupons vira um produto com histórico de preço. O Bolso mostra quanto cada um subiu desde a primeira compra, em qual mercado ele sai mais barato e um índice da sua inflação pessoal (a média das variações, com mais peso para o que você mais compra). Tudo calculado em código, sem gastar IA. Se a IA der dois nomes ao mesmo produto, dá para renomear ou juntar.
 - **Contas e cartões:** cada lançamento pode ser ligado a um cartão ou conta, e o painel mostra quanto saiu de cada um no mês.
 - **Edição completa e lançamento manual:** corrija valor, data, descrição, categoria e conta, ou lance um gasto à mão, sem IA.
@@ -50,7 +50,7 @@ App Expo (React Native) ──► API Node/Express ──► fila na tabela Docu
                                          conciliação + memória de categorias
 ```
 
-- **back/**: Node 20+, Express, Prisma, Zod e os SDKs `@google/genai` (Gemini) e `@anthropic-ai/sdk` (Claude, no chat). O upload responde na hora (202) e a leitura acontece em segundo plano, com uma fila simples feita na própria tabela `Documento` (`FOR UPDATE SKIP LOCKED`), sem precisar de Redis.
+- **back/**: Node 20+, Express, Prisma, Zod e o SDK `@google/genai` (Gemini). O upload responde na hora (202) e a leitura acontece em segundo plano, com uma fila simples feita na própria tabela `Documento` (`FOR UPDATE SKIP LOCKED`), sem precisar de Redis.
 - **mobile/**: Expo SDK 58, Expo Router com abas, câmera, galeria e seletor de arquivos.
 
 ## Rodando localmente
@@ -65,7 +65,7 @@ npx prisma migrate deploy
 npm run dev
 ```
 
-Com `IA_MOCK=true` (padrão do `.env.example`) a API devolve respostas prontas de `src/ia/mocks/`, e você desenvolve as telas **sem gastar créditos**. Para usar a IA de verdade, coloque sua `GEMINI_API_KEY` (leitura de documentos e tarefas rápidas) e sua `ANTHROPIC_API_KEY` (assistente do chat) e mude para `IA_MOCK=false`.
+Com `IA_MOCK=true` (padrão do `.env.example`) a API devolve respostas prontas de `src/ia/mocks/`, e você desenvolve as telas **sem gastar créditos**. Para usar a IA de verdade, coloque sua `GEMINI_API_KEY` e mude para `IA_MOCK=false`.
 
 Serve qualquer Postgres. Para usar o Supabase: crie um projeto, clique em **Connect > ORMs > Prisma** e copie as duas URLs (pooler na porta 6543 para `DATABASE_URL` e conexão direta na porta 5432 para `DIRECT_URL`).
 
@@ -96,7 +96,7 @@ O banco continua no [Supabase](https://supabase.com) (plano gratuito). A API rod
 
 ```powershell
 $projeto = "bolso-app-7k4m"
-foreach ($nome in "DATABASE_URL", "DIRECT_URL", "JWT_SECRET", "ANTHROPIC_API_KEY") {
+foreach ($nome in "DATABASE_URL", "DIRECT_URL", "JWT_SECRET") {
   $s = Read-Host "Valor de $nome" -AsSecureString
   $v = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))
   $t = New-TemporaryFile
@@ -116,7 +116,7 @@ Se o Cloud Build reclamar de permissão, dê à conta de serviço que ele usa (`
 
 ### Alternativa: Render (grátis)
 
-No [Render](https://render.com), use **New > Blueprint** apontando para este repositório (o `render.yaml` já configura tudo) e preencha `DATABASE_URL`, `DIRECT_URL`, `GEMINI_API_KEY` e `ANTHROPIC_API_KEY`. As migrations rodam no build. No plano grátis o Render "dorme" depois de 15 minutos sem acesso e leva cerca de 1 minuto para acordar. Documentos enviados nesse meio-tempo ficam na fila e são lidos quando a API acorda.
+No [Render](https://render.com), use **New > Blueprint** apontando para este repositório (o `render.yaml` já configura tudo) e preencha `DATABASE_URL`, `DIRECT_URL` e `GEMINI_API_KEY`. As migrations rodam no build. No plano grátis o Render "dorme" depois de 15 minutos sem acesso e leva cerca de 1 minuto para acordar. Documentos enviados nesse meio-tempo ficam na fila e são lidos quando a API acorda.
 
 ## Login com Google
 
@@ -154,21 +154,20 @@ O APK é gerado na nuvem pelo [EAS Build](https://docs.expo.dev/build/setup/), s
 |---|---|---|
 | `IA_MODELO_DOCUMENTOS` | `gemini-3.8-flash` | Cupons, faturas, extratos e comprovantes |
 | `IA_MODELO_RAPIDO` | `gemini-3.5-flash-lite` | Gastos por texto, categorização, itens da NFC-e, filtros das perguntas e dicas do assistente |
-| `IA_MODELO_ASSISTENTE` | `claude-sonnet-5-5` | Assistente do chat (ferramentas), com esforço baixo |
+| `IA_MODELO_ASSISTENTE` | `gemini-3.8-flash` | Assistente do chat (ferramentas), com raciocínio baixo |
 
 O Gemini é pago com os créditos mensais do Google Developer Program (Google AI Pro), aplicados na conta de faturamento do projeto.
 
 O que já está no código para gastar pouco:
 - Cupons pelo QR Code: os itens vêm da SEFAZ e são lidos pelo código, sem a IA olhar foto.
 - O mesmo arquivo (ou a mesma NFC-e) enviado de novo é recusado antes de chegar na IA.
-- Cache de prompt: instruções e lista de produtos vêm antes do conteúdo novo, e o Gemini guarda esse começo no cache sozinho, então vários cupons, faturas ou perguntas em sequência pagam menos pela parte repetida. No assistente do chat (Claude), as 11 ferramentas e as instruções (cerca de 3.300 tokens) são iguais para todos e ficam no cache; cada volta do laço de ferramentas também reaproveita a conversa já enviada. O custo registrado já conta gravação e leitura do cache.
+- Cache de prompt: instruções e lista de produtos vêm antes do conteúdo novo, e o Gemini guarda esse começo no cache sozinho, então vários cupons, faturas ou perguntas em sequência pagam menos pela parte repetida. No assistente do chat, as instruções e as 11 ferramentas são iguais para todos e vêm primeiro, e cada volta do laço de ferramentas reaproveita a conversa já enviada. O custo registrado já conta a leitura do cache.
 - Fotos reduzidas para 1000 px no próprio celular antes do envio.
 - Frases simples de lugares conhecidos não chamam a IA.
 - Memória de categorias: um lançamento manual de um lugar já visto não chama a IA.
 - Modo mock para desenvolvimento.
-- Fallback automático no servidor da Anthropic, caso o modelo do chat recuse uma requisição.
 
-Os orçamentos "Bolso - consumo bruto" e "Bolso - cobrança real" do Google Cloud avisam quando os créditos estão acabando. Lembre também de definir um **limite de gasto mensal** no Claude Console.
+Os orçamentos "Bolso - consumo bruto" e "Bolso - cobrança real" do Google Cloud avisam quando os créditos estão acabando.
 
 ## Estrutura
 
@@ -176,7 +175,7 @@ Os orçamentos "Bolso - consumo bruto" e "Bolso - cobrança real" do Google Clou
 back/
   prisma/schema.prisma       modelos: Usuario, Conta, Categoria, Documento, Transacao, Item, Produto, RegraCategoria, UsoIa,
                              Orcamento, ResumoAssistente
-  src/ia/                    clientes do Gemini (gemini.js) e do Claude (cliente.js, agente.js), schemas, prompts e mocks
+  src/ia/                    cliente do Gemini (gemini.js), assistente do chat (agente.js), erros (cliente.js), schemas, prompts e mocks
   Dockerfile, deploy-cloudrun.ps1   imagem e deploy no Google Cloud Run
   src/servicos/              fila, importação, conciliação, memória de categorias, parser de texto,
                              análises do assistente (assinaturas, previsão, orçamentos), preços dos produtos

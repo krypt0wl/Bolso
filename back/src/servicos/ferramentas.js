@@ -43,8 +43,8 @@ function valorValido(valor, campo = "valor") {
   return Math.round(valor * 100) / 100;
 }
 
-// Os parâmetros não usam null: a API aceita no máximo 16 parâmetros "valor ou null" somando todas as ferramentas
-// estritas. A IA manda "" (texto), 0 (número) ou "manter"/"automatico", e aqui isso vira null para o resto do código.
+// Os parâmetros não usam null, para o schema ficar simples e todo campo ser obrigatório. A IA manda "" (texto),
+// 0 (número) ou "manter"/"automatico", e aqui isso vira null para o resto do código.
 const SIM_NAO = { sim: true, nao: false, manter: null, automatico: null };
 function normalizar(entrada) {
   return Object.fromEntries(

@@ -21,7 +21,7 @@ gcloud run deploy bolso-api --project $projeto --region $regiao --image $imagem 
   --allow-unauthenticated `
   --no-cpu-throttling --min-instances 0 --max-instances 2 --memory 512Mi `
   --set-env-vars "IA_MOCK=false,GOOGLE_CLIENT_ID=$googleClientId" `
-  --set-secrets "GEMINI_API_KEY=GEMINI_API_KEY:latest,ANTHROPIC_API_KEY=ANTHROPIC_API_KEY:latest,DATABASE_URL=DATABASE_URL:latest,DIRECT_URL=DIRECT_URL:latest,JWT_SECRET=JWT_SECRET:latest"
+  --set-secrets "GEMINI_API_KEY=GEMINI_API_KEY:latest,DATABASE_URL=DATABASE_URL:latest,DIRECT_URL=DIRECT_URL:latest,JWT_SECRET=JWT_SECRET:latest"
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
 gcloud run services describe bolso-api --project $projeto --region $regiao --format "value(status.url)"

@@ -81,7 +81,7 @@ rotasPainel.get(
   }),
 );
 
-// Quanto dos créditos da API do Claude já foi usado
+// Quanto já foi gasto com a IA (Gemini)
 rotasPainel.get(
   "/uso-ia",
   assincrono(async (req, res) => {

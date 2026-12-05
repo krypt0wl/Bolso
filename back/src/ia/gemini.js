@@ -1,6 +1,6 @@
-// Chamadas ao Gemini que devolvem JSON validado por um schema Zod: leitura de documentos,
-// categorização, nomes de produtos da NFC-e, filtros de perguntas e dicas do assistente.
-// O chat com ferramentas continua no Claude (agente.js).
+// Toda a IA do Bolso usa o Gemini. Aqui ficam o cliente, o custo e as chamadas que devolvem JSON validado
+// por um schema Zod: leitura de documentos, categorização, nomes de produtos da NFC-e, filtros de perguntas
+// e dicas do assistente. O chat com ferramentas fica em agente.js.
 import { ApiError, GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
@@ -56,9 +56,14 @@ export function montarPedido({ modelo, instrucoes, partes, esquema, pensamento =
   };
 }
 
+// Motivos de parada em que o Gemini se recusou a responder
+export const bloqueada = (resposta) =>
+  Boolean(resposta.promptFeedback?.blockReason) ||
+  ["SAFETY", "RECITATION", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII"].includes(resposta.candidates?.[0]?.finishReason);
+
 export function lerResposta(resposta, esquema) {
   const motivo = resposta.candidates?.[0]?.finishReason;
-  if (resposta.promptFeedback?.blockReason || ["SAFETY", "RECITATION", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII"].includes(motivo)) {
+  if (bloqueada(resposta)) {
     throw new ErroIa("A IA não processou este conteúdo");
   }
   if (motivo === "MAX_TOKENS") throw new ErroIa("Documento grande demais para ler de uma vez");
@@ -69,21 +74,27 @@ export function lerResposta(resposta, esquema) {
   }
 }
 
-// Faz o pedido, registra o custo na tabela UsoIa e devolve os dados já validados pelo schema
-export async function gerarJson(usuarioId, tarefa, opcoes) {
+// Faz uma chamada ao Gemini e registra o custo na tabela UsoIa. Usado aqui e pelo assistente do chat (agente.js).
+export async function chamarGemini(usuarioId, tarefa, pedido) {
   let resposta;
   try {
-    resposta = await clienteGemini().models.generateContent(montarPedido(opcoes));
+    resposta = await clienteGemini().models.generateContent(pedido);
   } catch (erro) {
     // Sem crédito (402) ou chave recusada (401/403): o usuário vê uma frase, e o detalhe fica no log do servidor
     if (erro instanceof ApiError && [401, 402, 403].includes(erro.status)) {
       console.error(`Gemini recusou (${erro.status}): ${erro.message}`);
-      throw new ErroIa("A leitura com IA está indisponível agora. Tente de novo mais tarde");
+      throw new ErroIa("A IA está indisponível agora. Tente de novo mais tarde");
     }
     throw erro;
   }
   await prisma.usoIa.create({
-    data: { usuarioId, tarefa, modelo: opcoes.modelo, ...calcularCustoGemini(opcoes.modelo, resposta.usageMetadata) },
+    data: { usuarioId, tarefa, modelo: pedido.model, ...calcularCustoGemini(pedido.model, resposta.usageMetadata) },
   });
+  return resposta;
+}
+
+// Pede um JSON no formato do schema e devolve os dados já validados
+export async function gerarJson(usuarioId, tarefa, opcoes) {
+  const resposta = await chamarGemini(usuarioId, tarefa, montarPedido(opcoes));
   return lerResposta(resposta, opcoes.esquema);
 }

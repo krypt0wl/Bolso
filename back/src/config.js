@@ -18,7 +18,7 @@ export const config = {
     // Gemini: gastos por texto, categorização, itens da NFC-e, filtros das perguntas e dicas
     modeloRapido: process.env.IA_MODELO_RAPIDO ?? "gemini-3.5-flash-lite",
     // Assistente do chat, que consulta e age nos dados com ferramentas (roda com esforço baixo)
-    modeloAssistente: process.env.IA_MODELO_ASSISTENTE ?? "claude-sonnet-5-5",
+    modeloAssistente: process.env.IA_MODELO_ASSISTENTE ?? "gemini-3.8-flash",
   },
   processador: {
     intervaloMs: Number(process.env.PROCESSADOR_INTERVALO_MS ?? 5000),

@@ -668,7 +668,7 @@ test("ferramentas do assistente: editar em lote, orçamento e conta, com erros q
   assert.equal(await prisma.acaoAssistente.count({ where: { usuarioId: usuario.id } }), 5);
 });
 
-test("assistente com IA: ferramentas estritas, esforço baixo, cache e o laço de ferramentas", opcoes, async () => {
+test("assistente com IA: ferramentas validadas, raciocínio baixo, histórico e o laço de ferramentas", opcoes, async () => {
   const http = await import("node:http");
   const { config } = await import("../src/config.js");
   const pedidos = [];
@@ -676,27 +676,27 @@ test("assistente com IA: ferramentas estritas, esforço baixo, cache e o laço d
     let corpo = "";
     req.on("data", (parte) => (corpo += parte));
     req.on("end", () => {
-      pedidos.push({ cabecalhos: req.headers, corpo: JSON.parse(corpo) });
+      pedidos.push({ url: req.url, corpo: JSON.parse(corpo) });
       const primeira = pedidos.length === 1;
       res.setHeader("content-type", "application/json");
       res.end(JSON.stringify({
-        id: `msg_${pedidos.length}`,
-        type: "message",
-        role: "assistant",
-        model: "claude-sonnet-5-5",
-        content: primeira
-          ? [{ type: "tool_use", id: "toolu_1", name: "criar_lancamento", input: {
-              tipo: "DESPESA", valor: 45, descricao: "Farmácia", data: "", categoria: "Saúde", conta: "", repetir_todo_mes: "automatico",
-            } }]
-          : [{ type: "text", text: "Anotado: Farmácia, R$ 45,00 em Saúde." }],
-        stop_reason: primeira ? "tool_use" : "end_turn",
-        stop_sequence: null,
-        usage: { input_tokens: 120, output_tokens: 30, cache_creation_input_tokens: 0, cache_read_input_tokens: 2000 },
+        candidates: [{
+          content: {
+            role: "model",
+            parts: primeira
+              ? [{ thoughtSignature: "assinatura-1", functionCall: { id: "chamada-1", name: "criar_lancamento", args: {
+                  tipo: "DESPESA", valor: 45, descricao: "Farmácia", data: "", categoria: "Saúde", conta: "", repetir_todo_mes: "automatico",
+                } } }]
+              : [{ text: "Anotado: Farmácia, R$ 45,00 em Saúde." }],
+          },
+          finishReason: "STOP",
+        }],
+        usageMetadata: { promptTokenCount: 2120, cachedContentTokenCount: 2000, candidatesTokenCount: 30 },
       }));
     });
   });
   await new Promise((pronto) => fake.listen(0, pronto));
-  Object.assign(process.env, { ANTHROPIC_BASE_URL: `http://localhost:${fake.address().port}`, ANTHROPIC_API_KEY: "teste" });
+  Object.assign(process.env, { GOOGLE_GEMINI_BASE_URL: `http://localhost:${fake.address().port}`, GEMINI_API_KEY: "teste" });
   config.ia.mock = false;
   try {
     const token = await cadastrar("chat-ia@teste.com");
@@ -710,44 +710,33 @@ test("assistente com IA: ferramentas estritas, esforço baixo, cache e o laço d
     assert.match(corpo.acoes[0].detalhes[0], /Farmácia .* Saúde/);
 
     const [primeiro, segundo] = pedidos;
-    assert.equal(primeiro.corpo.model, "claude-sonnet-5-5");
-    assert.deepEqual(primeiro.corpo.output_config, { effort: "low" });
-    assert.equal(primeiro.corpo.fallbacks, "default");
-    assert.match(primeiro.cabecalhos["anthropic-beta"], /server-side-fallback-2026-07-01/);
-    assert.deepEqual(primeiro.corpo.cache_control, { type: "ephemeral" });
-    assert.deepEqual(primeiro.corpo.system[0].cache_control, { type: "ephemeral" });
-    assert.match(primeiro.corpo.system[1].text, /Categorias de gasto: .*Saúde/);
-    // Limites da API para ferramentas estritas: até 20 ferramentas, 24 parâmetros opcionais e 16 parâmetros
-    // "valor ou null" somando todas; e nada de minimum, maxLength e afins
-    let opcionais = 0;
-    let anulaveis = 0;
-    for (const ferramenta of primeiro.corpo.tools) {
-      for (const [nome, prop] of Object.entries(ferramenta.input_schema.properties)) {
-        if (!ferramenta.input_schema.required.includes(nome)) opcionais++;
-        if (prop.anyOf || Array.isArray(prop.type)) anulaveis++;
-      }
+    assert.match(primeiro.url, /gemini-3\.8-flash:generateContent/);
+    assert.match(primeiro.corpo.systemInstruction.parts[0].text, /Categorias de gasto: .*Saúde/);
+    assert.equal(primeiro.corpo.toolConfig.functionCallingConfig.mode, "VALIDATED");
+    assert.equal(primeiro.corpo.generationConfig.thinkingConfig.thinkingLevel, "LOW");
+    // Ferramentas: todo parâmetro obrigatório e sem null (a IA manda "" ou 0), schema sem $schema
+    const declaracoes = primeiro.corpo.tools[0].functionDeclarations;
+    assert.ok(declaracoes.length >= 10 && declaracoes.length <= 20);
+    for (const { name, parametersJsonSchema: esquema } of declaracoes) {
+      assert.equal(esquema.$schema, undefined, name);
+      assert.equal(esquema.additionalProperties, false, name);
+      assert.deepEqual(esquema.required ?? [], Object.keys(esquema.properties ?? {}), name);
+      for (const prop of Object.values(esquema.properties ?? {})) assert.ok(!prop.anyOf && !Array.isArray(prop.type), name);
     }
-    assert.ok(primeiro.corpo.tools.length <= 20);
-    assert.equal(opcionais, 0);
-    assert.equal(anulaveis, 0);
-    assert.doesNotMatch(JSON.stringify(primeiro.corpo.tools), /"(minimum|maximum|minLength|maxLength|minItems|maxItems|multipleOf|pattern)"/);
-    for (const ferramenta of primeiro.corpo.tools) {
-      assert.equal(ferramenta.strict, true, ferramenta.name);
-      assert.equal(ferramenta.input_schema.additionalProperties, false, ferramenta.name);
-      assert.equal(ferramenta.input_schema.$schema, undefined, ferramenta.name);
-      assert.deepEqual(ferramenta.input_schema.required, Object.keys(ferramenta.input_schema.properties), ferramenta.name);
-    }
-    // Histórico começa pelo usuário; as referências vão junto da mensagem nova
-    assert.deepEqual(primeiro.corpo.messages.map((m) => m.role), ["user", "assistant", "user"]);
-    assert.match(primeiro.corpo.messages.at(-1).content[0].text, /#999 Uber/);
-    // A segunda volta leva o resultado da ferramenta
-    const resultado = segundo.corpo.messages.at(-1).content[0];
-    assert.equal(resultado.type, "tool_result");
-    assert.match(JSON.stringify(resultado.content), /Criado #\d+/);
+    // Histórico começa pelo usuário e alterna; as referências vão junto da mensagem nova
+    assert.deepEqual(primeiro.corpo.contents.map((m) => m.role), ["user", "model", "user"]);
+    assert.match(primeiro.corpo.contents.at(-1).parts[0].text, /#999 Uber/);
+    // A segunda volta devolve a chamada com a assinatura do raciocínio e depois o resultado
+    const [chamadaDoModelo, resultado] = segundo.corpo.contents.slice(-2);
+    assert.equal(chamadaDoModelo.role, "model");
+    assert.equal(chamadaDoModelo.parts[0].thoughtSignature, "assinatura-1");
+    assert.equal(resultado.parts[0].functionResponse.id, "chamada-1");
+    assert.match(resultado.parts[0].functionResponse.response.output, /Criado #\d+/);
 
     const usuario = await prisma.usuario.findUnique({ where: { email: "chat-ia@teste.com" } });
     const usos = await prisma.usoIa.findMany({ where: { usuarioId: usuario.id }, orderBy: { id: "asc" } });
     assert.deepEqual(usos.map((u) => u.tarefa), ["conversa", "conversa:ferramentas"]);
+    assert.equal(usos[0].modelo, "gemini-3.8-flash");
   } finally {
     config.ia.mock = true;
     fake.close();
