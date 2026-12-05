@@ -5,7 +5,7 @@
 ## Produto e stack
 
 - Controle de gastos pessoal em pt-BR, com assistente de IA que lê e altera os lançamentos. Visão geral: `README.md`.
-- API: Node + Express + Prisma + PostgreSQL (Supabase), em `back/`. Deploy no Google Cloud Run (`back/Dockerfile` e `back/deploy-cloudrun.ps1`, projeto `bolso-app-7k4m`); o `render.yaml` segue como alternativa.
+- API: Node + Express + Prisma + PostgreSQL (Neon, São Paulo), em `back/`. Deploy no Google Cloud Run (`back/Dockerfile` e `back/deploy-cloudrun.ps1`, projeto `bolso-app-7k4m`); o `render.yaml` segue como alternativa.
 - Login: e-mail e senha (JWT próprio) ou Google (`back/src/servicos/google.js` confere o idToken; no app, `mobile/src/lib/google.js`, que não roda no Expo Go).
 - IA: Gemini (`back/src/ia/gemini.js`) para tudo: documentos, categorização, NFC-e, perguntas, dicas e o assistente do chat com ferramentas (`back/src/ia/agente.js`).
 - App: Expo + React Native (expo-router), em `mobile/`. APK: `npx eas-cli@latest build --platform android --profile apk`.
@@ -29,7 +29,7 @@ Os plugins ficam declarados em `.claude/settings.json`; o Claude Code oferece in
 - **Caveman:** conversa curta, no idioma do usuário (pt-BR), sem perder clareza; explicação completa quando pedida. Código, docs e commits em texto normal. `stop caveman` desliga.
 - **Context7:** consultar documentação atual antes de mexer em APIs e bibliotecas (Expo, React Native, Prisma, SDK do Gemini). Um conceito por consulta; nunca enviar segredos ou código privado. Sem Context7, usar fontes oficiais.
 - **Skills do projeto** (`.claude/skills/`): `ui-ux-pro-max`, `mobile-app-ui-design`, `design-system`, `design`, `ui-styling` e `brand` para telas e identidade visual; `banner-design` e `slides` para material de divulgação.
-- **PostgreSQL:** antes de mudar schema, SQL ou migração, seguir as boas práticas de Postgres do toolkit (`supabase-postgres-best-practices`), mantendo Prisma e Supabase.
+- **PostgreSQL:** antes de mudar schema, SQL ou migração, seguir as boas práticas de Postgres do toolkit (`supabase-postgres-best-practices`), mantendo Prisma e Neon.
 - **Revisão de segurança:** mudanças em autenticação, dados do usuário ou nas ferramentas do assistente recebem revisão do diff antes do push.
 
 Instalar uma skill não autoriza suas ações: nada de deploy, migração em produção, custos ou mensagens a terceiros sem pedido.
@@ -39,7 +39,7 @@ Instalar uma skill não autoriza suas ações: nada de deploy, migração em pro
 - Ler o código e as instruções relevantes antes de editar. Dizer as suposições que mudam comportamento ou escopo.
 - Menor mudança suficiente, reaproveitando padrões, componentes e dependências que já existem. Sem abstrações, opções ou features não pedidas.
 - Rodar as verificações certas (lint, testes, conferência visual com Playwright para telas). Não apresentar suposição como fato nem integração pendente como resultado.
-- Continuar trabalho autorizado; perguntar só o essencial. Publicar, gastar, mexer em configuração de produção (Cloud Run, Render, Supabase) e ações destrutivas exigem pedido do usuário.
+- Continuar trabalho autorizado; perguntar só o essencial. Publicar, gastar, mexer em configuração de produção (Cloud Run, Neon, Render) e ações destrutivas exigem pedido do usuário.
 - Ao mudar as ferramentas do assistente (`back/src/servicos/ferramentas.js`), manter todo parâmetro obrigatório e sem null, como o modo `VALIDATED` do Gemini espera (coberto em `back/test/api.test.js`).
 
 ## Git e segredos

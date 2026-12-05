@@ -46,7 +46,7 @@ App Expo (React Native) ──► API Node/Express ──► fila na tabela Docu
                                    │             API do Gemini (visão + PDF,
                                    │             saída em JSON validada por schema)
                                    │                        │
-                                   └──── Postgres (Supabase) via Prisma ◄──┘
+                                   └──── Postgres (Neon)    via Prisma ◄──┘
                                          conciliação + memória de categorias
 ```
 
@@ -67,7 +67,7 @@ npm run dev
 
 Com `IA_MOCK=true` (padrão do `.env.example`) a API devolve respostas prontas de `src/ia/mocks/`, e você desenvolve as telas **sem gastar créditos**. Para usar a IA de verdade, coloque sua `GEMINI_API_KEY` e mude para `IA_MOCK=false`.
 
-Serve qualquer Postgres. Para usar o Supabase: crie um projeto, clique em **Connect > ORMs > Prisma** e copie as duas URLs (pooler na porta 6543 para `DATABASE_URL` e conexão direta na porta 5432 para `DIRECT_URL`).
+Serve qualquer Postgres. Em produção o Bolso usa a [Neon](https://neon.com) em São Paulo: no projeto, **Connect** com "Connection pooling" ligado dá a `DATABASE_URL` (acrescente `&pgbouncer=true`) e desligado dá a `DIRECT_URL`.
 
 ### 2. App
 
@@ -90,7 +90,7 @@ TEST_DATABASE_URL=postgresql://... npm test               # + integração (use 
 
 ## Deploy no Google Cloud Run
 
-O banco continua no [Supabase](https://supabase.com) (plano gratuito). A API roda no Cloud Run do projeto `bolso-app-7k4m`, em São Paulo, e desliga quando ninguém usa; ao acordar leva poucos segundos, não o minuto do Render.
+O banco fica na [Neon](https://neon.com), projeto "Bolso", região São Paulo (plano gratuito: 1 GB; o banco dorme após 5 minutos parado e acorda sozinho na próxima consulta). A API roda no Cloud Run do projeto `bolso-app-7k4m`, também em São Paulo, e desliga quando ninguém usa; ao acordar leva poucos segundos, não o minuto do Render.
 
 **Uma vez só**, crie os segredos (PowerShell). Cole cada valor quando o terminal pedir; ele não aparece na tela. O `GEMINI_API_KEY` já existe.
 
