@@ -9,7 +9,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://bolso-api-vzp7.onrender.com",
+        "EXPO_PUBLIC_API_URL": "https://bolso-api-935847052610.southamerica-east1.run.app",
         "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": ""
       }
     }
