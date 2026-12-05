@@ -130,7 +130,7 @@ No [Google Cloud Console](https://console.cloud.google.com/apis/credentials?proj
    Enquanto estiver em "Teste", só entram os e-mails adicionados em "Usuários de teste".
 2. **Cliente OAuth "Aplicativo da Web"** (Credenciais > Criar credenciais > ID do cliente OAuth). Não precisa de URL de redirecionamento.
    O ID dele vai em `GOOGLE_CLIENT_ID` (variável `$googleClientId` no `back/deploy-cloudrun.ps1`) e em
-   `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` (no `mobile/.env` e no `mobile/eas.json`). É público, não é segredo.
+   `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` (no `mobile/.env` e em `build.apk.env` do `mobile/eas.json`, que não aceita valor vazio). É público, não é segredo.
 3. **Cliente OAuth "Android"**, com o pacote `com.rodrickcs.bolso` e o SHA-1 da chave que assina o APK.
    Para ver o SHA-1: na pasta `mobile`, `npx eas-cli@latest credentials` > Android > apk. O app não usa esse ID
    diretamente, mas sem ele o Google recusa o login (erro "código 10").
