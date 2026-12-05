@@ -1,6 +1,8 @@
-# Publica a API no Google Cloud Run. Rode dentro da pasta back/:  .\deploy-cloudrun.ps1
+# Publica a API no Google Cloud Run:  powershell -ExecutionPolicy Bypass -File back\deploy-cloudrun.ps1
 # Antes da primeira vez, crie os segredos (veja "Deploy no Google Cloud Run" no README).
 $ErrorActionPreference = "Stop"
+# Roda a partir da pasta back/ (onde está o Dockerfile), de onde quer que o script seja chamado
+Set-Location $PSScriptRoot
 $projeto = "bolso-app-7k4m"
 $regiao = "southamerica-east1"
 $imagem = "$regiao-docker.pkg.dev/$projeto/bolso/api:$(Get-Date -Format yyyyMMdd-HHmmss)"
