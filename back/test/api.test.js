@@ -369,7 +369,7 @@ test("integração com a Google Agenda: conecta, sincroniza os fixos sem duplica
     const ferramentas = Object.fromEntries(criarFerramentas(ctx).map((f) => [f.nome, f]));
     assert.equal(criarFerramentas({ ...ctx, recursos: {} }).some((f) => f.nome === "agendar_gastos_fixos"), false);
 
-    assert.match((await rodarFerramenta(ferramentas.agendar_gastos_fixos, {})).texto, /Criados: Aluguel, Netflix/);
+    assert.match((await rodarFerramenta(ferramentas.agendar_gastos_fixos, {})).texto, /Criados: Netflix, Aluguel/);
     assert.equal(eventos.size, 2);
     await prisma.recorrencia.update({ where: { id: netflix.id }, data: { valor: 55.9 } });
     await prisma.recorrencia.update({ where: { id: aluguel.id }, data: { ativa: false } });
