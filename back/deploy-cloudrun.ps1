@@ -5,7 +5,7 @@ $projeto = "bolso-app-7k4m"
 $regiao = "southamerica-east1"
 $imagem = "$regiao-docker.pkg.dev/$projeto/bolso/api:$(Get-Date -Format yyyyMMdd-HHmmss)"
 # ID do cliente OAuth "Web" (termina em .apps.googleusercontent.com). É público, não é segredo. Vazio = login com Google desligado.
-$googleClientId = ""
+$googleClientId = "935847052610-50srk31i6d9pi61fv0vrb4ackc1g0v14.apps.googleusercontent.com"
 
 # 1. Monta a imagem no Cloud Build e guarda no Artifact Registry
 gcloud builds submit --project $projeto --region $regiao --tag $imagem .

@@ -9,7 +9,8 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://bolso-api-935847052610.southamerica-east1.run.app"
+        "EXPO_PUBLIC_API_URL": "https://bolso-api-935847052610.southamerica-east1.run.app",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "935847052610-50srk31i6d9pi61fv0vrb4ackc1g0v14.apps.googleusercontent.com"
       }
     }
   }
