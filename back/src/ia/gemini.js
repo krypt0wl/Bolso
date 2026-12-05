@@ -1,7 +1,7 @@
 // Chamadas ao Gemini que devolvem JSON validado por um schema Zod: leitura de documentos,
 // categorização, nomes de produtos da NFC-e, filtros de perguntas e dicas do assistente.
 // O chat com ferramentas continua no Claude (agente.js).
-import { GoogleGenAI } from "@google/genai";
+import { ApiError, GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { ErroIa } from "./cliente.js";
@@ -71,7 +71,17 @@ export function lerResposta(resposta, esquema) {
 
 // Faz o pedido, registra o custo na tabela UsoIa e devolve os dados já validados pelo schema
 export async function gerarJson(usuarioId, tarefa, opcoes) {
-  const resposta = await clienteGemini().models.generateContent(montarPedido(opcoes));
+  let resposta;
+  try {
+    resposta = await clienteGemini().models.generateContent(montarPedido(opcoes));
+  } catch (erro) {
+    // Sem crédito (402) ou chave recusada (401/403): o usuário vê uma frase, e o detalhe fica no log do servidor
+    if (erro instanceof ApiError && [401, 402, 403].includes(erro.status)) {
+      console.error(`Gemini recusou (${erro.status}): ${erro.message}`);
+      throw new ErroIa("A leitura com IA está indisponível agora. Tente de novo mais tarde");
+    }
+    throw erro;
+  }
   await prisma.usoIa.create({
     data: { usuarioId, tarefa, modelo: opcoes.modelo, ...calcularCustoGemini(opcoes.modelo, resposta.usageMetadata) },
   });
