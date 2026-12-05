@@ -1,0 +1,7 @@
+# O que não vai para o Cloud Build no deploy (o gcloud não lê o .dockerignore)
+.gcloudignore
+.env
+node_modules/
+test/
+*.log
+*.ps1
