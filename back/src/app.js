@@ -13,6 +13,7 @@ import { rotasPainel } from "./rotas/painel.js";
 import { rotasPerguntas } from "./rotas/perguntas.js";
 import { rotasProdutos } from "./rotas/produtos.js";
 import { rotasRecorrencias } from "./rotas/recorrencias.js";
+import { rotasIntegracoes } from "./rotas/integracoes.js";
 import { rotasTransacoes } from "./rotas/transacoes.js";
 
 export const app = express();
@@ -47,6 +48,7 @@ app.use("/produtos", rotasProdutos);
 app.use("/perguntas", rotasPerguntas);
 app.use("/conversa", rotasConversa);
 app.use("/recorrencias", rotasRecorrencias);
+app.use("/integracoes", rotasIntegracoes);
 
 app.use((_req, res) => res.status(404).json({ erro: "Rota não encontrada" }));
 app.use(tratarErros);

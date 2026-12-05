@@ -5,6 +5,7 @@ import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { executarAgora, lancamentosDoUsuario, proporAcao, LIMITE_EM_LOTE } from "./acoes.js";
 import { reais } from "./analise.js";
+import { criarLembrete, sincronizarFixos } from "./agenda.js";
 import { assinaturasDetectadas, statusOrcamentos } from "./assistente.js";
 import { dataDoDia } from "./importacao.js";
 import { hojeISO, normalizarEstabelecimento, semAcentos } from "./texto.js";
@@ -57,7 +58,8 @@ function normalizar(entrada) {
   );
 }
 
-// ctx: { usuarioId, acoes: [] (cartões para o app), citados: Map (lançamentos que apareceram, para a próxima mensagem) }
+// ctx: { usuarioId, acoes: [] (cartões para o app), citados: Map (lançamentos que apareceram, para a próxima mensagem),
+//        recursos: { agenda: bool } (integrações Google conectadas) }
 export function criarFerramentas(ctx) {
   const { usuarioId } = ctx;
   const citar = (lista) => {
@@ -461,6 +463,65 @@ export function criarFerramentas(ctx) {
           proporAcao(usuarioId, "marcar_assinatura", { resumo, detalhes: [], dados: { chave: `assinatura:${assinatura.chave}`, tipo } }),
         );
         return `Proposta #${acao.id} criada e AINDA NÃO FEITA: o usuário precisa confirmar.`;
+      },
+    },
+
+    ...(ctx.recursos?.agenda ? ferramentasDaAgenda(usuarioId) : []),
+  ];
+}
+
+// Google Agenda: criar na agenda dele é o que o usuário pediu e dá para apagar lá, por isso acontece na hora
+function ferramentasDaAgenda(usuarioId) {
+  return [
+    {
+      nome: "criar_lembrete_agenda",
+      descricao:
+        "Cria um evento com aviso na Google Agenda do usuário (pagar uma conta, vencimento da fatura, renovar algo). " +
+        "Acontece na hora. Para os gastos fixos todos de uma vez, use agendar_gastos_fixos.",
+      esquema: z.strictObject({
+        titulo: z.string().describe("Título curto do evento, como: Pagar fatura do Nubank"),
+        data: z.string().describe("AAAA-MM-DD"),
+        hora: z.string().describe('HH:MM em 24 horas, ou "" para o dia inteiro'),
+        avisar_minutos_antes: z.number().describe("Minutos de antecedência do aviso, ou 0 para o padrão (1 hora antes; no dia inteiro, 9h do dia anterior)"),
+        observacao: z.string().describe('Detalhes para a descrição do evento, como o valor, ou ""'),
+      }),
+      async executar(f) {
+        const titulo = (f.titulo ?? "").trim().slice(0, 200);
+        if (!titulo) throw new ErroDeUso("titulo vazio");
+        const data = dataValida(f.data, "data");
+        if (!data) throw new ErroDeUso("data é obrigatória");
+        if (f.hora !== null && !/^([01]\d|2[0-3]):[0-5]\d$/.test(f.hora)) throw new ErroDeUso("hora: use HH:MM, de 00:00 a 23:59");
+        const minutos = f.avisar_minutos_antes;
+        if (minutos !== null && !(Number.isInteger(minutos) && minutos > 0 && minutos <= 40320)) {
+          throw new ErroDeUso("avisar_minutos_antes vai de 1 a 40320 (4 semanas)");
+        }
+        const { link } = await criarLembrete(usuarioId, {
+          titulo,
+          data,
+          hora: f.hora,
+          minutosAntes: minutos,
+          observacao: f.observacao?.trim().slice(0, 1000) || null,
+        });
+        return `Evento criado na Google Agenda: ${titulo}, ${data.split("-").reverse().join("/")}${f.hora ? ` às ${f.hora}` : " (dia inteiro)"}. Link: ${link}`;
+      },
+    },
+
+    {
+      nome: "agendar_gastos_fixos",
+      descricao:
+        "Coloca todos os gastos fixos ativos na Google Agenda como eventos que se repetem todo mês no dia do vencimento, " +
+        "com aviso na véspera. Chamar de novo atualiza a agenda: corrige valores e dias e tira os pausados ou apagados. Acontece na hora.",
+      esquema: z.strictObject({}),
+      async executar() {
+        const { criados, atualizados, removidos } = await sincronizarFixos(usuarioId);
+        if (!criados.length && !atualizados.length && !removidos) return "O usuário não tem gastos fixos ativos; nada foi para a agenda.";
+        return [
+          criados.length && `Criados: ${criados.join(", ")}.`,
+          atualizados.length && `Atualizados: ${atualizados.join(", ")}.`,
+          removidos && `Removidos da agenda (pausados ou apagados no Bolso): ${removidos}.`,
+        ]
+          .filter(Boolean)
+          .join(" ");
       },
     },
   ];

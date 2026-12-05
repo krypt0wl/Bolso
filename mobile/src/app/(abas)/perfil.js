@@ -109,6 +109,7 @@ export default function Perfil() {
         <ItemMenu icone="repeat" titulo="Gastos fixos" aoTocar={() => router.push("/fixos")} />
         <ItemMenu icone="pie-chart-outline" titulo="Orçamentos" aoTocar={() => router.push("/orcamentos")} />
         <ItemMenu icone="pricetags-outline" titulo="Preços dos produtos" aoTocar={() => router.push("/produtos")} />
+        <ItemMenu icone="logo-google" titulo="Integrações Google" aoTocar={() => router.push("/integracoes")} />
       </Cartao>
 
       <Text style={estilos.secao}>Seus dados</Text>

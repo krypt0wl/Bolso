@@ -7,6 +7,7 @@
 - Controle de gastos pessoal em pt-BR, com assistente de IA que lê e altera os lançamentos. Visão geral: `README.md`.
 - API: Node + Express + Prisma + PostgreSQL (Neon, São Paulo), em `back/`. Deploy no Google Cloud Run (`back/Dockerfile` e `back/deploy-cloudrun.ps1`, projeto `bolso-app-7k4m`); o `render.yaml` segue como alternativa.
 - Login: e-mail e senha (JWT próprio) ou Google (`back/src/servicos/google.js` confere o idToken; no app, `mobile/src/lib/google.js`, que não roda no Expo Go).
+- Integrações Google (Agenda; Gmail, Planilhas, Tasks, Drive e Maps a seguir): `back/src/servicos/integracoes.js` guarda o acesso cifrado e `ESCOPOS` lista as permissões; cada serviço tem seu arquivo (`agenda.js`) e suas ferramentas só entram no assistente para quem conectou.
 - IA: Gemini (`back/src/ia/gemini.js`) para tudo: documentos, categorização, NFC-e, perguntas, dicas e o assistente do chat com ferramentas (`back/src/ia/agente.js`).
 - App: Expo + React Native (expo-router), em `mobile/`. APK: `npx eas-cli@latest build --platform android --profile apk`.
 - Marca e interface: `docs/brand-guidelines.md`; tokens em `mobile/src/lib/tema.js` (sempre usar tokens, nunca cor ou tamanho solto).

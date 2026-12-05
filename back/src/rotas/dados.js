@@ -3,6 +3,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { ErroHttp, assincrono, validar } from "../lib/erros.js";
 import { prisma } from "../lib/prisma.js";
+import { desconectarGoogle } from "../servicos/integracoes.js";
 
 // Direitos do titular (LGPD): levar os próprios dados e apagar tudo
 export const rotasDados = Router();
@@ -58,6 +59,8 @@ rotasDados.delete(
     if (usuario.senhaHash ? !(await bcrypt.compare(senha, usuario.senhaHash)) : senha.trim().toLowerCase() !== usuario.email) {
       throw new ErroHttp(403, usuario.senhaHash ? "Senha incorreta" : "O e-mail não confere");
     }
+    // Cancela no Google o acesso às integrações antes de apagar (o registro em si some junto com o usuário)
+    await desconectarGoogle(usuario.id);
     await prisma.usuario.delete({ where: { id: usuario.id } });
     res.status(204).end();
   }),

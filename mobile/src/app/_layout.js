@@ -32,6 +32,7 @@ function Rotas() {
         <Stack.Screen name="produto" options={{ ...comCabecalho, title: "Produto" }} />
         <Stack.Screen name="qrcode" options={{ ...comCabecalho, title: "Ler QR Code do cupom" }} />
         <Stack.Screen name="fixos" options={{ ...comCabecalho, title: "Gastos fixos" }} />
+        <Stack.Screen name="integracoes" options={{ ...comCabecalho, title: "Integrações Google" }} />
       </Stack.Protected>
       <Stack.Protected guard={!logado}>
         <Stack.Screen name="entrar" />

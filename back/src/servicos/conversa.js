@@ -5,6 +5,7 @@ import { config } from "../config.js";
 import { prisma } from "../lib/prisma.js";
 import { cartaoDaAcao } from "./acoes.js";
 import { criarFerramentas, rodarFerramenta } from "./ferramentas.js";
+import { statusIntegracoes } from "./integracoes.js";
 import { responderPergunta } from "./perguntas.js";
 import { hojeISO, interpretarTextoLocal } from "./texto.js";
 
@@ -71,7 +72,9 @@ async function conversarLocal(ctx, mensagem) {
 
 // { mensagem, historico: [{ papel: "usuario" | "bolso", texto }], referencias }
 export async function conversar(usuarioId, { mensagem, historico, referencias }) {
-  const ctx = { usuarioId, acoes: [], citados: new Map() };
+  // Ferramentas de agenda e das próximas integrações só entram para quem conectou o Google
+  const recursos = (await statusIntegracoes(usuarioId)).google?.recursos ?? {};
+  const ctx = { usuarioId, acoes: [], citados: new Map(), recursos };
   ctx.ferramentas = criarFerramentas(ctx);
 
   let resultado;
@@ -84,7 +87,7 @@ export async function conversar(usuarioId, { mensagem, historico, referencias })
     ]);
     const resposta = await conversarComIa(usuarioId, {
       ferramentas: ctx.ferramentas,
-      contexto: contextoDoUsuario({ hoje: hojeISO(), contas, categorias }),
+      contexto: contextoDoUsuario({ hoje: hojeISO(), contas, categorias, recursos }),
       historico: montarHistorico(historico),
       mensagem,
       referencias: referencias?.trim() || null,

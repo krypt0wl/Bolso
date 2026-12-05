@@ -32,6 +32,29 @@ export async function tokenDoGoogle() {
   }
 }
 
+// Integrações (Agenda e outras): pede ao Google as permissões extras e devolve um código de uso único que a API
+// troca por um acesso permanente. Sai antes da conta do Google no app para sempre mostrar a escolha de conta
+// e a tela de permissões. Devolve null se a pessoa desistir.
+export async function codigoParaIntegracao(escopos) {
+  const { GoogleSignin, isSuccessResponse, isErrorWithCode, statusCodes } = modulo();
+  GoogleSignin.configure({ webClientId: WEB_CLIENT_ID, offlineAccess: true, forceCodeForRefreshToken: true, scopes: escopos });
+  try {
+    await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+    await GoogleSignin.signOut().catch(() => {});
+    const resposta = await GoogleSignin.signIn();
+    if (!isSuccessResponse(resposta)) return null;
+    if (!resposta.data.serverAuthCode) throw new Error("O Google não devolveu a autorização. Tente de novo.");
+    return resposta.data.serverAuthCode;
+  } catch (erro) {
+    if (!isErrorWithCode(erro)) throw erro;
+    if (erro.code === statusCodes.SIGN_IN_CANCELLED || erro.code === statusCodes.IN_PROGRESS) return null;
+    throw new Error(`Não foi possível conectar ao Google (código ${erro.code}). Tente de novo.`);
+  } finally {
+    // Volta à configuração do login, sem as permissões extras
+    GoogleSignin.configure({ webClientId: WEB_CLIENT_ID });
+  }
+}
+
 // Ao sair do Bolso, sai também do Google no app, para a próxima entrada poder escolher outra conta
 export async function sairDoGoogle() {
   if (!googleDisponivel) return;

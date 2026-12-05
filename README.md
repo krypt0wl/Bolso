@@ -137,6 +137,24 @@ No [Google Cloud Console](https://console.cloud.google.com/apis/credentials?proj
 
 Depois, faça o deploy da API e gere um APK novo.
 
+## Integrações Google (Agenda)
+
+Em **Perfil > Integrações Google** o usuário conecta uma conta Google (pode ser outra que não a do login), e o
+assistente ganha ferramentas para agir nela: `criar_lembrete_agenda` e `agendar_gastos_fixos` (os fixos viram
+eventos mensais com aviso na véspera; chamar de novo atualiza valores e tira os pausados). O app pede as permissões
+com o Google Sign-In e manda um código de uso único; a API troca esse código por um acesso permanente e guarda
+cifrado (AES-256-GCM) na tabela `IntegracaoGoogle`. Desconectar, ou excluir a conta, cancela o acesso no Google.
+
+Para ligar, no projeto `bolso-app-7k4m`:
+1. Ative a API: `gcloud services enable calendar-json.googleapis.com --project bolso-app-7k4m`.
+2. Em Google Auth Platform > **Acesso a dados**, adicione o escopo `.../auth/calendar.events`.
+3. Crie os segredos `GOOGLE_CLIENT_SECRET` (a chave secreta do cliente Web) e `INTEGRACOES_CHAVE`
+   (32 bytes aleatórios em base64) e dê acesso à conta `bolso-api`, como os outros segredos.
+4. Faça o deploy e gere um APK novo.
+
+Enquanto o app estiver em "Teste" na tela de consentimento, só os usuários de teste conseguem conectar, e o Google
+mostra um aviso de "app não verificado" (é só tocar em Continuar).
+
 ## Gerando o APK (Android)
 
 O APK é gerado na nuvem pelo [EAS Build](https://docs.expo.dev/build/setup/), sem precisar de Android Studio.

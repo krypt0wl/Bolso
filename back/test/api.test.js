@@ -314,6 +314,88 @@ test("login com Google: cria a conta, entra de novo, não junta com conta de sen
   }
 });
 
+test("integração com a Google Agenda: conecta, sincroniza os fixos sem duplicar, cria lembrete e desconecta", opcoes, async () => {
+  const http = await import("node:http");
+  const crypto = await import("node:crypto");
+  const { config } = await import("../src/config.js");
+  const { clienteGoogle: verificador } = await import("../src/servicos/google.js");
+  const { criarFerramentas, rodarFerramenta } = await import("../src/servicos/ferramentas.js");
+  const token = await cadastrar("agenda@teste.com");
+  assert.equal((await chamar(token, "GET", "/integracoes")).corpo.disponivel, false);
+  assert.equal((await chamar(token, "POST", "/integracoes/google", { codigo: "abc" })).status, 503);
+
+  const eventos = new Map();
+  const pedidos = [];
+  const fake = http.createServer((req, res) => {
+    let corpo = "";
+    req.on("data", (parte) => (corpo += parte));
+    req.on("end", () => {
+      pedidos.push(`${req.method} ${req.url.split("?")[0]}`);
+      res.setHeader("content-type", "application/json");
+      if (req.url === "/token") {
+        const form = new URLSearchParams(corpo);
+        if (form.get("grant_type") === "refresh_token") return res.end(JSON.stringify({ access_token: "acesso", expires_in: 3600 }));
+        if (form.get("code") !== "codigo-bom" || form.get("redirect_uri") !== "") { res.statusCode = 400; return res.end("{}"); }
+        return res.end(JSON.stringify({ access_token: "acesso", refresh_token: "1//permanente", id_token: "id", scope: "https://www.googleapis.com/auth/calendar.events openid" }));
+      }
+      const [, id] = req.url.split("?")[0].match(/\/events\/?(.*)$/) ?? [];
+      if (req.method === "GET") return res.end(JSON.stringify({ items: [...eventos.values()] }));
+      if (req.method === "DELETE") { eventos.delete(id); res.statusCode = 204; return res.end(); }
+      const evento = { ...(eventos.get(id) ?? { id: `ev${eventos.size + 1}`, htmlLink: "https://calendar.google.com/x" }), ...JSON.parse(corpo) };
+      eventos.set(evento.id, evento);
+      res.end(JSON.stringify(evento));
+    });
+  });
+  await new Promise((pronto) => fake.listen(0, pronto));
+  const base = `http://localhost:${fake.address().port}`;
+  Object.assign(process.env, { GOOGLE_OAUTH_TOKEN_URL: `${base}/token`, GOOGLE_APIS_URL: base });
+  Object.assign(config, { googleClientId: "web-id", googleClientSecret: "segredo", chaveIntegracoes: crypto.randomBytes(32).toString("base64") });
+  const verificar = mock.method(verificador, "verifyIdToken", async () => ({ getPayload: () => ({ email: "eu@gmail.com" }) }));
+  try {
+    assert.equal((await chamar(token, "POST", "/integracoes/google", { codigo: "codigo-ruim" })).status, 400);
+    const conectado = await chamar(token, "POST", "/integracoes/google", { codigo: "codigo-bom" });
+    assert.equal(conectado.status, 200);
+    assert.deepEqual(conectado.corpo.google, { email: "eu@gmail.com", recursos: { agenda: true } });
+    const usuario = await prisma.usuario.findUnique({ where: { email: "agenda@teste.com" } });
+    const guardada = await prisma.integracaoGoogle.findUnique({ where: { usuarioId: usuario.id } });
+    assert.ok(!guardada.refreshToken.includes("permanente"), "o token fica cifrado no banco");
+
+    const proxima = new Date("2026-12-10T00:00:00Z");
+    const [netflix, aluguel] = await Promise.all([
+      prisma.recorrencia.create({ data: { usuarioId: usuario.id, descricao: "Netflix", valor: 44.9, dia: 10, proximaData: proxima } }),
+      prisma.recorrencia.create({ data: { usuarioId: usuario.id, descricao: "Aluguel", valor: 1500, dia: 31, proximaData: proxima } }),
+    ]);
+    const ctx = { usuarioId: usuario.id, acoes: [], citados: new Map(), recursos: { agenda: true } };
+    const ferramentas = Object.fromEntries(criarFerramentas(ctx).map((f) => [f.nome, f]));
+    assert.equal(criarFerramentas({ ...ctx, recursos: {} }).some((f) => f.nome === "agendar_gastos_fixos"), false);
+
+    assert.match((await rodarFerramenta(ferramentas.agendar_gastos_fixos, {})).texto, /Criados: Aluguel, Netflix/);
+    assert.equal(eventos.size, 2);
+    await prisma.recorrencia.update({ where: { id: netflix.id }, data: { valor: 55.9 } });
+    await prisma.recorrencia.update({ where: { id: aluguel.id }, data: { ativa: false } });
+    const segunda = (await rodarFerramenta(ferramentas.agendar_gastos_fixos, {})).texto;
+    assert.match(segunda, /Atualizados: Netflix\..*Removidos.*: 1/);
+    assert.equal(eventos.size, 1);
+    assert.match([...eventos.values()][0].summary, /55,90/);
+
+    const lembrete = await rodarFerramenta(ferramentas.criar_lembrete_agenda, {
+      titulo: "Pagar fatura", data: "2026-12-20", hora: "09:30", avisar_minutos_antes: 0, observacao: "",
+    });
+    assert.match(lembrete.texto, /Evento criado.*20\/12\/2026 às 09:30/);
+    assert.match((await rodarFerramenta(ferramentas.criar_lembrete_agenda, {
+      titulo: "x", data: "2026-12-20", hora: "25:00", avisar_minutos_antes: 0, observacao: "",
+    })).texto, /^Erro: hora/);
+
+    assert.equal((await chamar(token, "DELETE", "/integracoes/google")).status, 204);
+    assert.equal((await chamar(token, "GET", "/integracoes")).corpo.google, null);
+    assert.match((await rodarFerramenta(ferramentas.agendar_gastos_fixos, {})).texto, /^Erro: .*Integrações Google/);
+  } finally {
+    verificar.mock.restore();
+    Object.assign(config, { googleClientId: undefined, googleClientSecret: undefined, chaveIntegracoes: undefined });
+    fake.close();
+  }
+});
+
 test("preços dos produtos: histórico, mercado mais barato, renomear, juntar e dica do assistente", opcoes, async () => {
   const token = await cadastrar("precos@teste.com");
   const usuario = await prisma.usuario.findUnique({ where: { email: "precos@teste.com" } });

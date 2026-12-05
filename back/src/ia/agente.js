@@ -26,7 +26,7 @@ Como agir:
 const DIAS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
 
 // Contexto do usuário: muda de um dia para o outro, por isso fica depois das instruções fixas
-export function contextoDoUsuario({ hoje, contas, categorias }) {
+export function contextoDoUsuario({ hoje, contas, categorias, recursos = {} }) {
   const [ano, mes, dia] = hoje.split("-").map(Number);
   const semana = DIAS[new Date(Date.UTC(ano, mes - 1, dia)).getUTCDay()];
   const nomes = (tipo) => categorias.filter((c) => c.tipo === tipo).map((c) => c.nome).join(", ") || "nenhuma";
@@ -35,6 +35,9 @@ export function contextoDoUsuario({ hoje, contas, categorias }) {
     `Contas e cartões do usuário: ${contas.map((c) => c.nome).join(", ") || "nenhuma cadastrada"}.`,
     `Categorias de gasto: ${nomes("DESPESA")}.`,
     `Categorias de entrada: ${nomes("RECEITA")}.`,
+    recursos.agenda
+      ? "Google Agenda: conectada (ferramentas de agenda disponíveis)."
+      : "Google Agenda: não conectada. Se o usuário pedir algo na agenda, diga que ele conecta em Perfil > Integrações Google.",
   ].join("\n");
 }
 

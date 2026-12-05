@@ -66,6 +66,21 @@ model Usuario {
   marcacoes  Marcacao[]
   recorrencias Recorrencia[]
   acoes      AcaoAssistente[]
+  integracaoGoogle IntegracaoGoogle?
+}
+
+// Acesso aos serviços Google do usuário (Agenda e os próximos), dado no app em Perfil > Integrações.
+// Separado do login: quem entra com senha também pode conectar.
+model IntegracaoGoogle {
+  id           Int      @id @default(autoincrement())
+  usuarioId    Int      @unique
+  email        String
+  // Refresh token cifrado com INTEGRACOES_CHAVE (lib/cifra.js)
+  refreshToken String
+  escopos      String[]
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+  usuario      Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
 }
 
 model Conta {

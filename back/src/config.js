@@ -11,6 +11,10 @@ export const config = {
   jwtSecret: obrigatoria("JWT_SECRET"),
   // ID do cliente OAuth "Web" do Google Cloud: o app pede o token com ele e a API confere. Sem ele, o login com Google fica desligado.
   googleClientId: process.env.GOOGLE_CLIENT_ID,
+  // Integrações Google (Agenda e outras): a chave secreta do mesmo cliente Web troca o código do app por um acesso
+  // permanente, e INTEGRACOES_CHAVE (32 bytes em base64) cifra esse acesso no banco. Sem as duas, as integrações ficam desligadas.
+  googleClientSecret: process.env.GOOGLE_CLIENT_SECRET,
+  chaveIntegracoes: process.env.INTEGRACOES_CHAVE,
   ia: {
     mock: process.env.IA_MOCK === "true",
     // Gemini: leitura de cupons, faturas, extratos e comprovantes
