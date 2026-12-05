@@ -6,9 +6,8 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useAvisos } from "../../componentes/avisos";
 import { Folha } from "../../componentes/folha";
-import { Resultado } from "../../componentes/resultado";
-import { TIPOS_DOCUMENTO, escolherArquivo, escolherFoto } from "../../lib/anexos";
-import { aguardarDocumento, api } from "../../lib/api";
+import { escolherArquivo, escolherFoto } from "../../lib/anexos";
+import { api } from "../../lib/api";
 import { reais } from "../../lib/formato";
 import { cores, espaco, raios, fonte, peso, entrelinha, componentes } from "../../lib/tema";
 
@@ -24,7 +23,7 @@ const BOAS_VINDAS = {
   id: 0,
   de: "bolso",
   texto:
-    "Oi! Me conte um gasto, mande a foto de um cupom ou uma fatura pelo clipe, ou peça para corrigir, apagar e organizar o que quiser. O que você precisa?",
+    "Oi! Me conte um gasto, anexe pelo clipe a foto de um cupom, uma fatura ou um extrato e diga o que fazer com ele, ou peça para corrigir, apagar e organizar o que quiser. O que você precisa?",
 };
 
 const SITUACAO = {
@@ -131,71 +130,29 @@ function CartaoAcao({ acao, aoMudar }) {
   );
 }
 
+const MAX_ANEXOS = 3;
+
 const ANEXOS = [
-  { valor: "camera", rotulo: "Câmera", detalhe: "Foto de cupom, nota ou comprovante", icone: "camera-outline" },
+  { valor: "camera", rotulo: "Câmera", detalhe: "Foto de cupom, nota, conta ou comprovante", icone: "camera-outline" },
   { valor: "galeria", rotulo: "Galeria", detalhe: "Print ou foto salva", icone: "images-outline" },
-  { valor: "arquivo", rotulo: "Arquivo", detalhe: "PDF, CSV ou OFX da fatura ou extrato", icone: "document-outline" },
+  { valor: "arquivo", rotulo: "Arquivo", detalhe: "PDF, CSV ou OFX de fatura, extrato ou boleto", icone: "document-outline" },
   { valor: "qrcode", rotulo: "QR Code do cupom", detalhe: "Lê os itens da nota fiscal", icone: "qr-code-outline" },
 ];
 
-// Documento anexado: lendo, o que foi lançado (ou o erro) e a opção de desfazer a importação
-function MensagemDocumento({ mensagem, aoMudar }) {
-  const { documento } = mensagem;
-  const [ocupado, setOcupado] = useState(false);
-  if (documento.status === "LENDO") {
-    return (
-      <View style={[estilos.bolha, estilos.bolhaBolso, estilos.pensando]}>
-        <ActivityIndicator size="small" color={cores.marca} />
-        <Text style={estilos.linhaDetalhe}>Lendo {mensagem.nome.toLowerCase()}...</Text>
-      </View>
-    );
-  }
-  async function agir(acao) {
-    setOcupado(true);
-    try {
-      aoMudar(await acao());
-    } finally {
-      setOcupado(false);
-    }
-  }
-  const naoRepetir = (t) =>
-    agir(async () => {
-      await api.repetirTransacao(t.id, false);
-      return { ...mensagem, documento: await api.documento(documento.id) };
-    });
-  const desfazer = () =>
-    agir(async () => {
-      await api.apagarDocumento(documento.id, true);
-      return { ...mensagem, desfeito: true };
-    });
-  return (
-    <View style={[estilos.cartao, { gap: espaco.p }]}>
-      <Resultado
-        documento={documento}
-        aoNaoRepetir={naoRepetir}
-      />
-      {documento.status === "PRONTO" && !mensagem.desfeito && documento.transacoes?.length > 0 && (
-        <Pressable
-          onPress={desfazer}
-          disabled={ocupado}
-          hitSlop={10}
-          accessibilityRole="button"
-        >
-          <Text style={estilos.desfazer}>Desfazer importação</Text>
-        </Pressable>
-      )}
-      {mensagem.desfeito && <Text style={estilos.cartaoSituacao}>Importação desfeita: os lançamentos foram apagados.</Text>}
-    </View>
-  );
-}
-
-function Mensagem({ mensagem, aoMudarAcao, aoMudarMensagem }) {
+function Mensagem({ mensagem, aoMudarAcao }) {
   const minha = mensagem.de === "voce";
-  if (mensagem.documento) return <MensagemDocumento mensagem={mensagem} aoMudar={aoMudarMensagem} />;
   return (
     <View style={{ gap: espaco.p }}>
       <View style={[estilos.bolha, minha ? estilos.bolhaMinha : estilos.bolhaBolso, mensagem.erro && estilos.bolhaErro]}>
-        <Text style={[estilos.bolhaTexto, minha && estilos.bolhaTextoMinha, mensagem.erro && { color: cores.erro }]}>{mensagem.texto}</Text>
+        {mensagem.anexos?.map((nome, i) => (
+          <View key={i} style={estilos.anexoNaBolha}>
+            <Ionicons name="attach" size={16} color={cores.sobreMarca} />
+            <Text style={[estilos.bolhaTexto, estilos.bolhaTextoMinha, { flexShrink: 1 }]} numberOfLines={1}>{nome}</Text>
+          </View>
+        ))}
+        {!!mensagem.texto && (
+          <Text style={[estilos.bolhaTexto, minha && estilos.bolhaTextoMinha, mensagem.erro && { color: cores.erro }]}>{mensagem.texto}</Text>
+        )}
         <Linhas linhas={mensagem.linhas} />
       </View>
       {mensagem.acoes?.map((acao) => (
@@ -205,22 +162,14 @@ function Mensagem({ mensagem, aoMudarAcao, aoMudarMensagem }) {
   );
 }
 
-// Como um anexo entra no histórico da IA: o que foi lançado, com os ids para ela poder corrigir depois
-function resumoDocumento({ nome, documento, desfeito }) {
-  if (documento.status === "ERRO") return `[Anexo "${nome}": não deu para ler (${documento.erro})]`;
-  if (desfeito) return `[Anexo "${nome}": importação desfeita pelo usuário, nada ficou lançado]`;
-  const linhas = (documento.transacoes ?? []).map((t) => `#${t.id} ${t.descricao} ${reais(t.valor)} (${t.categoria?.nome ?? "sem categoria"})`);
-  return `[Anexo "${nome}" lido. Lançamentos criados: ${linhas.join("; ") || "nenhum"}]`;
-}
-
 // O que a IA precisa lembrar da conversa: o texto de cada lado e como ficou cada cartão
 function paraHistorico(mensagens) {
   return mensagens
-    .filter((m) => m.id !== BOAS_VINDAS.id && !m.erro && m.documento?.status !== "LENDO")
+    .filter((m) => m.id !== BOAS_VINDAS.id && !m.erro)
     .map((m) => {
-      if (m.documento) return { papel: "bolso", texto: resumoDocumento(m) };
+      const anexos = (m.anexos ?? []).map((nome) => `[anexo: ${nome}]`);
       const cartoes = (m.acoes ?? []).map((a) => `[${a.resumo}: ${SITUACAO[a.situacao].texto ?? "aguardando confirmação"}]`);
-      return { papel: m.de === "voce" ? "usuario" : "bolso", texto: [m.texto, ...cartoes].join("\n") };
+      return { papel: m.de === "voce" ? "usuario" : "bolso", texto: [m.texto, ...anexos, ...cartoes].filter(Boolean).join("\n") };
     });
 }
 
@@ -232,8 +181,10 @@ export default function Perguntar() {
   const [texto, setTexto] = useState("");
   const [pensando, setPensando] = useState(false);
   const [menuAnexo, setMenuAnexo] = useState(false);
-  // Anexo escolhido esperando a pessoa dizer o que é: { nome, carregar }
-  const [anexoSemTipo, setAnexoSemTipo] = useState(null);
+  // Escolhidos para a próxima mensagem: [{ id, nome, carregar }]
+  const [anexos, setAnexos] = useState([]);
+  // Os da última mensagem vão de novo na seguinte, para "pode lançar" ou "e o total?" ainda verem o arquivo
+  const anteriores = useRef(null);
   const rolagem = useRef(null);
   const { alerta } = useAvisos();
 
@@ -254,6 +205,8 @@ export default function Perguntar() {
             onPress={() => {
               setMensagens([BOAS_VINDAS]);
               setReferencias("");
+              setAnexos([]);
+              anteriores.current = null;
             }}
             hitSlop={10}
             style={{ marginRight: espaco.m }}
@@ -268,13 +221,18 @@ export default function Perguntar() {
 
   async function enviar(pedido = texto) {
     const limpo = pedido.trim();
-    if (!limpo || pensando) return;
+    if ((!limpo && !anexos.length) || pensando) return;
+    const escolhidos = anexos;
     setTexto("");
+    setAnexos([]);
     const historico = paraHistorico(mensagens);
-    setMensagens((atuais) => [...atuais, { id: Date.now(), de: "voce", texto: limpo }]);
+    setMensagens((atuais) => [...atuais, { id: Date.now(), de: "voce", texto: limpo, anexos: escolhidos.map((a) => a.nome) }]);
     setPensando(true);
     try {
-      const resposta = await api.conversar(limpo, historico, referencias);
+      const novos = await Promise.all(escolhidos.map((a) => a.carregar()));
+      const desteTurno = novos.length ? novos : (anteriores.current ?? []);
+      anteriores.current = novos.length ? novos : null;
+      const resposta = await api.conversar(limpo, historico, referencias, desteTurno);
       setReferencias(resposta.referencias ?? "");
       setMensagens((atuais) => [
         ...atuais,
@@ -287,36 +245,12 @@ export default function Perguntar() {
     }
   }
 
-  function mudarMensagem(nova) {
-    setMensagens((atuais) => atuais.map((m) => (m.id === nova.id ? nova : m)));
-  }
-
-  // Manda o anexo para a fila de leitura e acompanha na conversa até virar lançamento
-  async function enviarAnexo({ nome, carregar }, tipo) {
-    const id = Date.now();
-    setMensagens((atuais) => [
-      ...atuais,
-      { id, de: "voce", texto: `📎 ${nome}` },
-      { id: id + 1, de: "bolso", nome, documento: { status: "LENDO" } },
-    ]);
-    try {
-      const enviado = await api.enviarArquivo(await carregar(), tipo);
-      const documento = await aguardarDocumento(enviado.id);
-      mudarMensagem({ id: id + 1, de: "bolso", nome, documento });
-    } catch (e) {
-      setMensagens((atuais) => atuais.map((m) => (m.id === id + 1 ? { id: id + 1, de: "bolso", texto: e.message, erro: true } : m)));
-    }
-  }
-
   async function escolherAnexo(opcao) {
     setMenuAnexo(false);
     if (opcao === "qrcode") return router.push("/qrcode");
     try {
       const anexo = opcao === "arquivo" ? await escolherArquivo() : await escolherFoto(opcao === "camera");
-      if (!anexo) return;
-      // CSV e OFX são sempre extrato; para foto e PDF, pergunta o que é
-      if (anexo.extrato) enviarAnexo(anexo, "EXTRATO");
-      else setAnexoSemTipo(anexo);
+      if (anexo) setAnexos((atuais) => [...atuais, { ...anexo, id: Date.now() }]);
     } catch (e) {
       alerta("Não deu para anexar", e.message);
     }
@@ -337,7 +271,7 @@ export default function Perguntar() {
         keyboardShouldPersistTaps="handled"
       >
         {mensagens.map((m) => (
-          <Mensagem key={m.id} mensagem={m} aoMudarAcao={mudarAcao} aoMudarMensagem={mudarMensagem} />
+          <Mensagem key={m.id} mensagem={m} aoMudarAcao={mudarAcao} />
         ))}
         {pensando && (
           <View style={[estilos.bolha, estilos.bolhaBolso, estilos.pensando]}>
@@ -356,12 +290,30 @@ export default function Perguntar() {
         )}
       </ScrollView>
 
-      <View style={estilos.barra}>
+      {anexos.length > 0 && (
+        <View style={estilos.chips}>
+          {anexos.map((a) => (
+            <View key={a.id} style={estilos.chip}>
+              <Ionicons name="attach" size={16} color={cores.marca} />
+              <Text style={estilos.chipTexto} numberOfLines={1}>{a.nome}</Text>
+              <Pressable
+                onPress={() => setAnexos((atuais) => atuais.filter((x) => x.id !== a.id))}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel={`Tirar o anexo ${a.nome}`}
+              >
+                <Ionicons name="close-circle" size={18} color={cores.textoSuave} />
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      )}
+      <View style={[estilos.barra, anexos.length > 0 && { borderTopWidth: 0 }]}>
         <Pressable
           onPress={() => setMenuAnexo(true)}
-          disabled={pensando}
+          disabled={pensando || anexos.length >= MAX_ANEXOS}
           hitSlop={8}
-          style={({ pressed }) => [estilos.anexar, (pensando || pressed) && { opacity: 0.5 }]}
+          style={({ pressed }) => [estilos.anexar, (pensando || pressed || anexos.length >= MAX_ANEXOS) && { opacity: 0.5 }]}
           accessibilityRole="button"
           accessibilityLabel="Anexar foto, arquivo ou QR Code"
         >
@@ -371,7 +323,7 @@ export default function Perguntar() {
           style={estilos.campo}
           value={texto}
           onChangeText={setTexto}
-          placeholder="Escreva um gasto ou peça algo"
+          placeholder={anexos.length ? "O que fazer com o anexo? (opcional)" : "Escreva um gasto ou peça algo"}
           placeholderTextColor={cores.textoSuave}
           onSubmitEditing={() => enviar()}
           returnKeyType="send"
@@ -380,8 +332,8 @@ export default function Perguntar() {
         />
         <Pressable
           onPress={() => enviar()}
-          disabled={!texto.trim() || pensando}
-          style={({ pressed }) => [estilos.enviar, (!texto.trim() || pensando || pressed) && { opacity: 0.5 }]}
+          disabled={(!texto.trim() && !anexos.length) || pensando}
+          style={({ pressed }) => [estilos.enviar, ((!texto.trim() && !anexos.length) || pensando || pressed) && { opacity: 0.5 }]}
           accessibilityRole="button"
           accessibilityLabel="Enviar mensagem"
         >
@@ -390,17 +342,6 @@ export default function Perguntar() {
       </View>
 
       <Folha visivel={menuAnexo} titulo="Anexar" opcoes={ANEXOS} aoEscolher={escolherAnexo} aoCancelar={() => setMenuAnexo(false)} />
-      <Folha
-        visivel={!!anexoSemTipo}
-        titulo="O que é este documento?"
-        opcoes={TIPOS_DOCUMENTO}
-        aoEscolher={(tipo) => {
-          const anexo = anexoSemTipo;
-          setAnexoSemTipo(null);
-          enviarAnexo(anexo, tipo);
-        }}
-        aoCancelar={() => setAnexoSemTipo(null)}
-      />
     </KeyboardAvoidingView>
   );
 }
@@ -414,6 +355,28 @@ const estilos = StyleSheet.create({
   bolhaTexto: { fontSize: fonte.md, lineHeight: entrelinha.md, color: cores.texto },
   bolhaTextoMinha: { color: cores.sobreMarca },
   pensando: { flexDirection: "row", alignItems: "center", gap: espaco.p },
+  anexoNaBolha: { flexDirection: "row", alignItems: "center", gap: espaco.xs },
+  chips: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: espaco.p,
+    paddingHorizontal: espaco.m,
+    paddingTop: espaco.p,
+    borderTopWidth: 1,
+    borderTopColor: cores.borda,
+    backgroundColor: cores.superficie,
+  },
+  chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: espaco.xs,
+    maxWidth: "100%",
+    borderRadius: raios.pilula,
+    backgroundColor: cores.marcaSuave,
+    paddingHorizontal: espaco.pm,
+    paddingVertical: espaco.xs,
+  },
+  chipTexto: { flexShrink: 1, fontSize: fonte.sm, color: cores.marca, fontWeight: peso.medio },
   linhas: { gap: espaco.p, borderTopWidth: 1, borderTopColor: cores.borda, paddingTop: espaco.p },
   linha: { flexDirection: "row", alignItems: "center", gap: espaco.m },
   linhaRotulo: { fontSize: fonte.sm, color: cores.texto },

@@ -134,6 +134,17 @@ async function aplicarMarcacao(usuarioId, chave, tipo) {
 
 // Volta ao estado anterior, a partir do que o executor guardou
 const DESFAZEDORES = {
+  // Apaga o que a importação criou, o documento (o mesmo arquivo pode ser importado de novo) e os gastos fixos
+  // que nasceram dela e ficaram sem nenhum lançamento
+  async importar_anexo(usuarioId, { documentoId }) {
+    await prisma.$transaction(async (tx) => {
+      const criadas = await tx.transacao.findMany({ where: { documentoId, usuarioId }, select: { recorrenciaId: true } });
+      const recorrencias = [...new Set(criadas.map((t) => t.recorrenciaId).filter(Boolean))];
+      await tx.transacao.deleteMany({ where: { documentoId, usuarioId } });
+      await tx.recorrencia.deleteMany({ where: { id: { in: recorrencias }, usuarioId, criadaPorIa: true, transacoes: { none: {} } } });
+      await tx.documento.deleteMany({ where: { id: documentoId, usuarioId } });
+    });
+  },
   async criar_lancamento(usuarioId, { lancamentoId, recorrenciaId }) {
     await prisma.transacao.deleteMany({ where: { id: lancamentoId, usuarioId } });
     if (recorrenciaId) await prisma.recorrencia.deleteMany({ where: { id: recorrenciaId, usuarioId } });

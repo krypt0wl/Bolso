@@ -4,47 +4,15 @@ import multer from "multer";
 import { z } from "zod";
 import { config } from "../config.js";
 import { ErroHttp, assincrono, validar } from "../lib/erros.js";
-import { IMAGENS, TEXTOS, detectarFormato } from "../lib/formatos.js";
 import { decodificarPagina, enderecoDaSefaz, lerQrCode } from "../lib/nfce.js";
 import { prisma } from "../lib/prisma.js";
+import { lerArquivo, recusarRepetido, tipoPadrao } from "../servicos/documentos.js";
 import { acordarProcessador } from "../servicos/processador.js";
 import { garantirDono } from "./cadastros.js";
 
 export const rotasDocumentos = Router();
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.uploadMaxBytes } });
-
-function tipoPadrao(mimeType) {
-  if (IMAGENS.has(mimeType)) return "CUPOM";
-  if (mimeType === "application/pdf") return "FATURA";
-  return "EXTRATO";
-}
-
-function conteudoBase64(arquivo) {
-  const conteudo = Buffer.from(arquivo.base64, "base64");
-  return { conteudo, mimeType: detectarFormato(conteudo, arquivo.mimeType, arquivo.nome) };
-}
-
-// O mesmo arquivo de novo é recusado antes de ir para a IA, sem gastar créditos.
-// Envio que deu erro não conta (dá para tentar de novo), e apagar o envio libera o arquivo.
-async function recusarRepetido(usuarioId, hashConteudo, oQue = "esse arquivo") {
-  const anterior = await prisma.documento.findFirst({
-    where: { usuarioId, hashConteudo, status: { not: "ERRO" } },
-    orderBy: { criadoEm: "desc" },
-  });
-  if (!anterior) return;
-  const quando = anterior.criadoEm.toLocaleString("pt-BR", {
-    timeZone: "America/Sao_Paulo",
-    day: "2-digit",
-    month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  throw new ErroHttp(
-    409,
-    `Você já enviou ${oQue} em ${quando.replace(", ", " às ")}. Ele não foi lido de novo, para não gastar créditos da IA. Se quiser ler outra vez, apague o envio anterior no histórico.`,
-  );
-}
 
 const envio = z.object({
   tipo: z.enum(["CUPOM", "FATURA", "EXTRATO", "COMPROVANTE", "CONTA_CONSUMO"]).optional(),
@@ -72,19 +40,12 @@ rotasDocumentos.post(
 
     let documento;
     const arquivo = req.file
-      ? { conteudo: req.file.buffer, mimeType: detectarFormato(req.file.buffer, req.file.mimetype, req.file.originalname) }
-      : dados.arquivo && conteudoBase64(dados.arquivo);
+      ? lerArquivo(req.file.buffer, req.file.mimetype, req.file.originalname)
+      : dados.arquivo && lerArquivo(Buffer.from(dados.arquivo.base64, "base64"), dados.arquivo.mimeType, dados.arquivo.nome);
 
     if (arquivo) {
-      const { conteudo, mimeType } = arquivo;
-      if (!conteudo.length) throw new ErroHttp(400, "O arquivo chegou vazio");
-      if (conteudo.length > config.uploadMaxBytes) throw new ErroHttp(413, "Arquivo maior que 10 MB");
-      if (!IMAGENS.has(mimeType) && !TEXTOS.has(mimeType) && mimeType !== "application/pdf") {
-        throw new ErroHttp(415, "Formato não suportado. Envie foto (JPG/PNG), PDF, CSV ou OFX.");
-      }
-      const hashConteudo = createHash("sha256").update(conteudo).digest("hex");
-      await recusarRepetido(req.usuarioId, hashConteudo);
-      documento = { tipo: dados.tipo ?? tipoPadrao(mimeType), mimeType, conteudo, hashConteudo };
+      await recusarRepetido(req.usuarioId, arquivo.hashConteudo);
+      documento = { ...arquivo, tipo: dados.tipo ?? tipoPadrao(arquivo.mimeType) };
     } else if (dados.texto) {
       documento = { tipo: "TEXTO", texto: dados.texto };
     } else {

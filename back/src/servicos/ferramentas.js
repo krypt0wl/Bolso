@@ -7,7 +7,9 @@ import { executarAgora, lancamentosDoUsuario, proporAcao, LIMITE_EM_LOTE } from 
 import { reais } from "./analise.js";
 import { criarLembrete, sincronizarFixos } from "./agenda.js";
 import { assinaturasDetectadas, statusOrcamentos } from "./assistente.js";
+import { recusarRepetido, tipoPadrao } from "./documentos.js";
 import { dataDoDia } from "./importacao.js";
+import { processarDocumento } from "./processador.js";
 import { hojeISO, normalizarEstabelecimento, semAcentos } from "./texto.js";
 
 const iso = (data) => data.toISOString().slice(0, 10);
@@ -59,7 +61,7 @@ function normalizar(entrada) {
 }
 
 // ctx: { usuarioId, acoes: [] (cartões para o app), citados: Map (lançamentos que apareceram, para a próxima mensagem),
-//        recursos: { agenda: bool } (integrações Google conectadas) }
+//        recursos: { agenda: bool } (integrações Google conectadas), anexos: arquivos que vieram com a mensagem }
 export function criarFerramentas(ctx) {
   const { usuarioId } = ctx;
   const citar = (lista) => {
@@ -466,8 +468,90 @@ export function criarFerramentas(ctx) {
       },
     },
 
+    ...(ctx.anexos?.length ? [importarAnexo(ctx, { citar, contas })] : []),
     ...(ctx.recursos?.agenda ? ferramentasDaAgenda(usuarioId) : []),
   ];
+}
+
+const MAX_LINHAS_NO_CARTAO = 8;
+
+// Lê um anexo da mensagem e lança o que tem nele. Só existe quando a mensagem trouxe anexos:
+// o arquivo não fica guardado, e a importação é pedida pelo usuário, por isso acontece na hora (com desfazer)
+function importarAnexo(ctx, { citar, contas }) {
+  const { usuarioId } = ctx;
+  return {
+    nome: "importar_anexo",
+    descricao:
+      "Lê um anexo desta mensagem (cupom, fatura, extrato, comprovante, conta) e lança os gastos e entradas dele, " +
+      "com categoria, itens do cupom e parcelas. Acontece na hora (o usuário pode desfazer). O mesmo arquivo não é importado duas vezes.",
+    esquema: z.strictObject({
+      anexo: z.number().describe("Número do anexo: 1 para o primeiro"),
+      tipo: z
+        .enum(["automatico", "CUPOM", "FATURA", "EXTRATO", "COMPROVANTE", "CONTA_CONSUMO"])
+        .describe('O que é o arquivo: CUPOM fiscal, FATURA de cartão, EXTRATO bancário, COMPROVANTE de Pix ou transferência, CONTA_CONSUMO (luz, água, boleto), ou "automatico" pelo formato'),
+      conta: z.string().describe('Nome da conta ou cartão dos lançamentos, ou "" se não foi dito'),
+    }),
+    async executar(f) {
+      const anexo = ctx.anexos[f.anexo - 1];
+      if (!anexo) throw new ErroDeUso(`não existe o anexo ${f.anexo}; esta mensagem tem ${ctx.anexos.length}`);
+      const conta = f.conta ? acharPorNome(await contas(), f.conta, "Conta") : null;
+      await recusarRepetido(usuarioId, anexo.hashConteudo);
+
+      // Lido aqui mesmo, sem passar pela fila: a resposta do chat já sai com o resultado
+      const documento = await prisma.documento.create({
+        data: {
+          usuarioId,
+          contaId: conta?.id,
+          tipo: f.tipo === "automatico" ? tipoPadrao(anexo.mimeType) : f.tipo,
+          mimeType: anexo.mimeType,
+          conteudo: anexo.conteudo,
+          hashConteudo: anexo.hashConteudo,
+          status: "PROCESSANDO",
+          tentativas: 1,
+        },
+      });
+      await processarDocumento(documento);
+      const lido = await prisma.documento.findUnique({
+        where: { id: documento.id },
+        include: { transacoes: { include: { categoria: true }, orderBy: { data: "asc" } } },
+      });
+      if (lido.status === "PENDENTE") {
+        return "A leitura falhou por instabilidade da IA. O Bolso tenta de novo sozinho em instantes; os lançamentos vão aparecer no app.";
+      }
+      if (lido.status === "ERRO") throw new ErroDeUso(`não consegui ler o anexo: ${lido.erro}`);
+      if (!lido.transacoes.length) {
+        await prisma.documento.delete({ where: { id: lido.id } });
+        return `Nada foi lançado: não achei gastos ou entradas no anexo.${lido.observacao ? ` Observação da leitura: ${lido.observacao}` : ""}`;
+      }
+
+      const linhas = lido.transacoes.map((t) => `${linhaLancamento(t)}${t.categoria ? ` · ${t.categoria.nome}` : ""}`);
+      const total = lido.transacoes.length;
+      const detalhes = linhas.slice(0, MAX_LINHAS_NO_CARTAO);
+      if (total > MAX_LINHAS_NO_CARTAO) detalhes.push(`e mais ${total - MAX_LINHAS_NO_CARTAO}`);
+      ctx.acoes.push(
+        await prisma.acaoAssistente.create({
+          data: {
+            usuarioId,
+            tipo: "importar_anexo",
+            situacao: "FEITA",
+            resumo: total === 1 ? "1 lançamento importado" : `${total} lançamentos importados`,
+            detalhes,
+            dados: { documentoId: lido.id },
+            desfazer: { documentoId: lido.id },
+            concluidaEm: new Date(),
+          },
+        }),
+      );
+      citar(lido.transacoes);
+      return [
+        `Importados ${total} de ${anexo.nome}. O usuário vê um cartão com opção de desfazer.`,
+        ...lido.transacoes.map((t, i) => `#${t.id} ${linhas[i]}`),
+        lido.observacao && `Observação da leitura: ${lido.observacao}`,
+      ]
+        .filter(Boolean)
+        .join("\n");
+    },
+  };
 }
 
 // Google Agenda: criar na agenda dele é o que o usuário pediu e dá para apagar lá, por isso acontece na hora

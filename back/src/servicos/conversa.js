@@ -43,10 +43,14 @@ export function juntarReferencias(anteriores, citados) {
   return [...porId.values()].slice(-MAX_REFERENCIAS).join("\n");
 }
 
-// Sem IA (IA_MOCK=true): entende "apaga ..." e gastos simples, e responde perguntas com os filtros locais.
+// Sem IA (IA_MOCK=true): entende "apaga ..." e gastos simples, importa anexos e responde perguntas com os filtros locais.
 // Usa as mesmas ferramentas da IA, então o resto do caminho (propostas, cartões) é testado de verdade.
 async function conversarLocal(ctx, mensagem) {
   const ferramenta = (nome) => ctx.ferramentas.find((f) => f.nome === nome);
+  if (ctx.anexos.length) {
+    const { texto } = await rodarFerramenta(ferramenta("importar_anexo"), { anexo: 1, tipo: "automatico", conta: "" });
+    return { resposta: texto };
+  }
   const apagar = mensagem.match(/^(?:apag|exclu|remov)\w*\s+(?:(?:o|a|os|as|do|da)\s+)?(?:gastos?\s+)?(?:d[oa]s?\s+|com\s+)?(.+?)\.?$/i);
   if (apagar) {
     const { texto } = await rodarFerramenta(ferramenta("consultar_lancamentos"), {
@@ -70,11 +74,11 @@ async function conversarLocal(ctx, mensagem) {
   return responderPergunta(ctx.usuarioId, mensagem);
 }
 
-// { mensagem, historico: [{ papel: "usuario" | "bolso", texto }], referencias }
-export async function conversar(usuarioId, { mensagem, historico, referencias }) {
+// { mensagem, historico: [{ papel: "usuario" | "bolso", texto }], referencias, anexos: [{ nome, mimeType, conteudo, hashConteudo }] }
+export async function conversar(usuarioId, { mensagem, historico, referencias, anexos = [] }) {
   // Ferramentas de agenda e das próximas integrações só entram para quem conectou o Google
   const recursos = (await statusIntegracoes(usuarioId)).google?.recursos ?? {};
-  const ctx = { usuarioId, acoes: [], citados: new Map(), recursos };
+  const ctx = { usuarioId, acoes: [], citados: new Map(), recursos, anexos };
   ctx.ferramentas = criarFerramentas(ctx);
 
   let resultado;
@@ -91,6 +95,7 @@ export async function conversar(usuarioId, { mensagem, historico, referencias })
       historico: montarHistorico(historico),
       mensagem,
       referencias: referencias?.trim() || null,
+      anexos,
     });
     resultado = { resposta };
   }

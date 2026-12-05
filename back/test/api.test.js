@@ -760,6 +760,44 @@ test("ferramentas do assistente: editar em lote, orçamento e conta, com erros q
   assert.equal(await prisma.acaoAssistente.count({ where: { usuarioId: usuario.id } }), 5);
 });
 
+test("anexos do chat: vão como contexto e a importação é uma ferramenta, com desfazer", opcoes, async () => {
+  const token = await cadastrar("anexos-chat@teste.com");
+  const pdf = { base64: Buffer.from("%PDF-1.4 fatura do chat").toString("base64"), nome: "fatura.pdf", mimeType: "application/pdf" };
+  const conversar = (corpo) => chamar(token, "POST", "/conversa", corpo);
+
+  // Sem texto e sem anexo não dá; formato estranho é recusado antes da IA
+  assert.equal((await conversar({ mensagem: "" })).status, 400);
+  const exe = { base64: Buffer.from("MZ\0\0binario").toString("base64"), nome: "app.exe", mimeType: "application/octet-stream" };
+  assert.equal((await conversar({ mensagem: "o que é isso?", anexos: [exe] })).status, 415);
+  assert.equal((await conversar({ mensagem: "", anexos: [pdf, pdf, pdf, pdf] })).status, 400);
+
+  // No modo sem IA, anexo vira importação pela mesma ferramenta que a IA usa
+  const importado = (await conversar({ mensagem: "", anexos: [pdf] })).corpo;
+  assert.equal(importado.acoes[0].tipo, "importar_anexo");
+  assert.equal(importado.acoes[0].podeDesfazer, true);
+  assert.match(importado.resposta, /^Importados \d+ de fatura\.pdf/);
+  assert.match(importado.referencias, /Netflix/);
+  const lancamentos = (await chamar(token, "GET", "/transacoes")).corpo;
+  assert.ok(lancamentos.length >= 3);
+  assert.ok(lancamentos.every((t) => t.origem === "FATURA"));
+  const usuario = await prisma.usuario.findUnique({ where: { email: "anexos-chat@teste.com" } });
+  const fixosAntes = await prisma.recorrencia.count({ where: { usuarioId: usuario.id } });
+  assert.ok(fixosAntes >= 1, "a Netflix da fatura vira gasto fixo");
+
+  // O mesmo arquivo de novo não é lido outra vez
+  const repetido = (await conversar({ mensagem: "importa", anexos: [pdf] })).corpo;
+  assert.match(repetido.resposta, /Você já enviou esse arquivo/);
+  assert.equal(repetido.acoes.length, 0);
+
+  // Desfazer apaga os lançamentos, o gasto fixo que nasceu deles e libera o arquivo
+  const desfeito = await chamar(token, "POST", `/conversa/acoes/${importado.acoes[0].id}/desfazer`);
+  assert.equal(desfeito.corpo.situacao, "DESFEITA");
+  assert.equal((await chamar(token, "GET", "/transacoes")).corpo.length, 0);
+  assert.equal(await prisma.recorrencia.count({ where: { usuarioId: usuario.id } }), 0);
+  assert.equal(await prisma.documento.count({ where: { usuarioId: usuario.id } }), 0);
+  assert.equal((await conversar({ mensagem: "", anexos: [pdf] })).corpo.acoes[0].tipo, "importar_anexo");
+});
+
 test("assistente com IA: ferramentas validadas, raciocínio baixo, histórico e o laço de ferramentas", opcoes, async () => {
   const http = await import("node:http");
   const { config } = await import("../src/config.js");
@@ -794,6 +832,7 @@ test("assistente com IA: ferramentas validadas, raciocínio baixo, histórico e 
     const token = await cadastrar("chat-ia@teste.com");
     const { corpo } = await chamar(token, "POST", "/conversa", {
       mensagem: "comprei remédio, 45 reais",
+      anexos: [{ base64: Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2]).toString("base64"), nome: "receita.png", mimeType: "image/png" }],
       historico: [{ papel: "bolso", texto: "Oi!" }, { papel: "usuario", texto: "quanto gastei?" }, { papel: "bolso", texto: "R$ 10,00." }],
       referencias: "#999 Uber · 17/10 · R$ 23,15",
     });
@@ -818,6 +857,12 @@ test("assistente com IA: ferramentas validadas, raciocínio baixo, histórico e 
     // Histórico começa pelo usuário e alterna; as referências vão junto da mensagem nova
     assert.deepEqual(primeiro.corpo.contents.map((m) => m.role), ["user", "model", "user"]);
     assert.match(primeiro.corpo.contents.at(-1).parts[0].text, /#999 Uber/);
+    // O anexo vai como arquivo, com rótulo, antes do texto; e a ferramenta de importar só existe com anexo
+    const [, rotulo, imagem, texto] = primeiro.corpo.contents.at(-1).parts;
+    assert.equal(rotulo.text, "Anexo 1: receita.png");
+    assert.equal(imagem.inlineData.mimeType, "image/png");
+    assert.equal(texto.text, "comprei remédio, 45 reais");
+    assert.ok(declaracoes.some((d) => d.name === "importar_anexo"));
     // A segunda volta devolve a chamada com a assinatura do raciocínio e depois o resultado
     const [chamadaDoModelo, resultado] = segundo.corpo.contents.slice(-2);
     assert.equal(chamadaDoModelo.role, "model");
