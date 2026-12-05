@@ -51,6 +51,12 @@
       ],
       "@react-native-google-signin/google-signin"
     ],
-    "scheme": "bolso"
+    "scheme": "bolso",
+    "extra": {
+      "eas": {
+        "projectId": "0bfe3cf1-01ba-4a5b-a5a8-fd6e827ccbc1"
+      }
+    },
+    "owner": "rodrickcs"
   }
 }
